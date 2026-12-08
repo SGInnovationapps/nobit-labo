@@ -7,6 +7,7 @@ import Approvals from './Approvals'
 import AlertList from './AlertList'
 import AlertSettings from './AlertSettings'
 import ClubEvents from './ClubEvents'
+import Metrics from './Metrics'
 import MissionAdmin from './MissionAdmin'
 import ClubSettings from './ClubSettings'
 import { LoginForm } from './LoginForm'
@@ -15,7 +16,7 @@ import Students from './Students'
 import Tasks from './Tasks'
 import './admin.css'
 
-type Tab = 'students' | 'approvals' | 'events' | 'missions' | 'alerts' | 'tasks' | 'clubs'
+type Tab = 'students' | 'approvals' | 'events' | 'missions' | 'alerts' | 'tasks' | 'clubs' | 'metrics'
 type Ready = { me: Me; clubs: Club[] }
 
 function useSession(): Session | null | undefined {
@@ -126,6 +127,11 @@ function Signed({ userId }: { userId: string }) {
               クラブ設定
             </button>
           )}
+          {isOperator && (
+            <button type="button" className="adm-tab" aria-current={activeTab === 'metrics' ? 'page' : undefined} onClick={() => setTab('metrics')}>
+              計測
+            </button>
+          )}
         </nav>
 
         <main className="adm-main">
@@ -171,6 +177,9 @@ function Signed({ userId }: { userId: string }) {
             (club ? <AlertSettings key={club.id} club={club} /> : <p className="lead">クラブがまだありません。「クラブ設定」から追加してください。</p>)}
 
           {activeTab === 'tasks' && (club ? <Tasks club={club} clubs={clubs} userId={me.userId} /> : <p className="lead">クラブがまだありません。「クラブ設定」から追加してください。</p>)}
+
+          {activeTab === 'metrics' &&
+            (club ? <Metrics key={club.id} club={club} clubs={clubs} /> : <p className="lead">クラブがまだありません。「クラブ設定」から追加してください。</p>)}
 
           {activeTab === 'clubs' && (
             <ClubSettings

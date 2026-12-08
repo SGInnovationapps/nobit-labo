@@ -8,6 +8,7 @@ import type { AlertItem, LineQuota, PushSendResult } from './alertListModel'
 import type { AdminMission, ParsedDraft } from './missionAdminModel'
 import type { AlertKind, AlertRule, SendMethod } from './alertsModel'
 import type { ClubEvent, EventKind } from './eventsModel'
+import type { Cohort, Hypothesis, Intervention, OpenWeek } from './metricsModel'
 import type { FriendStatus, GapRule, StudentRow } from './studentModel'
 import { DEFAULT_GAP_RULE } from './studentModel'
 import { ASSIGNED_TASK_COINS, drillFields } from './taskModel'
@@ -805,3 +806,59 @@ async function clubAdminCall(body: Record<string, unknown>): Promise<ClubAdmin[]
 export const loadClubAdmins = (clubId: string) => clubAdminCall({ action: 'list', clubId })
 export const addClubAdmin = (clubId: string, email: string, displayName: string) => clubAdminCall({ action: 'add', clubId, email, displayName })
 export const removeClubAdmin = (clubId: string, userId: string) => clubAdminCall({ action: 'remove', clubId, userId })
+
+// ---- 計測（運営のみ。関数の中で運営か確かめる） ----
+
+const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
+
+type CohortRow = { cohort_week: string; students: number; week1: number | null; week2: number | null; week4: number | null; week8: number | null }
+
+/** 登録週ごとの継続。clubId が null なら全クラブ */
+export async function loadRetentionCohorts(clubId: string | null, weeks = 12): Promise<Cohort[]> {
+  const { data, error } = await supabase.rpc('retention_cohorts', { p_club_id: clubId, p_weeks: weeks })
+  if (error) throw error
+  return ((data ?? []) as CohortRow[]).map((r) => ({
+    cohortWeek: r.cohort_week, students: r.students, week1: r.week1, week2: r.week2, week4: r.week4, week8: r.week8,
+  }))
+}
+
+type OpenRow = { week_start: string; students_opened: number; open_days: number; study_days: number; open_only_days: number; median_minutes_to_record: number | string | null }
+
+export async function loadOpenMetrics(clubId: string | null, weeks = 8): Promise<OpenWeek[]> {
+  const { data, error } = await supabase.rpc('weekly_open_metrics', { p_club_id: clubId, p_weeks: weeks })
+  if (error) throw error
+  return ((data ?? []) as OpenRow[]).map((r) => ({
+    weekStart: r.week_start, studentsOpened: r.students_opened, openDays: r.open_days, studyDays: r.study_days,
+    openOnlyDays: r.open_only_days, medianMinutesToRecord: num(r.median_minutes_to_record),
+  }))
+}
+
+type EffectRow = {
+  id: string; club_id: string; started_on: string; hypothesis: Hypothesis | null; title: string; note: string | null
+  before_students: number; before_days_per_week: number | string | null
+  after_students: number | null; after_days_per_week: number | string | null; after_days: number
+}
+
+export async function loadInterventions(clubId: string | null): Promise<Intervention[]> {
+  const { data, error } = await supabase.rpc('intervention_effects', { p_club_id: clubId })
+  if (error) throw error
+  return ((data ?? []) as EffectRow[]).map((r) => ({
+    id: r.id, clubId: r.club_id, startedOn: r.started_on, hypothesis: r.hypothesis, title: r.title, note: r.note,
+    beforeStudents: r.before_students, beforeDaysPerWeek: num(r.before_days_per_week),
+    afterStudents: r.after_students, afterDaysPerWeek: num(r.after_days_per_week), afterDays: r.after_days,
+  }))
+}
+
+/** 施策を記録する。clubIds が null なら全クラブ。記録した行数を返す */
+export async function addIntervention(clubIds: string[] | null, startedOn: string, hypothesis: Hypothesis | null, title: string, note: string): Promise<number> {
+  const { data, error } = await supabase.rpc('add_metric_intervention', {
+    p_club_ids: clubIds, p_started_on: startedOn, p_hypothesis: hypothesis, p_title: title.trim(), p_note: note.trim() === '' ? null : note.trim(),
+  })
+  if (error) throw error
+  return Number(data)
+}
+
+export async function removeIntervention(id: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_metric_intervention', { p_id: id })
+  if (error) throw error
+}
