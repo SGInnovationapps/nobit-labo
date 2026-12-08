@@ -28,7 +28,7 @@
 .adm-inline { width: auto; }
 
 .adm-club-picker { max-width: 360px; }
-.adm-club-picker select {
+.adm-club-picker select, .metric-select select {
   width: 100%; min-height: 48px; padding: 8px 12px; border: 2px solid var(--ink); border-radius: 12px; background: var(--surface);
 }
 
@@ -315,3 +315,18 @@ select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .alert-push-note { margin: 6px 0 0; font-size: 14px; }
 .alert-bulk { margin: 12px 0 4px; }
 .adm-notice-warn { background: #fdecee; color: var(--error-ink); }
+
+/* 計測（運営のみ） */
+.metric-lead { margin: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.metric-big { font-size: 40px; font-weight: 700; line-height: 1.1; }
+.metric-num { font-size: 18px; font-weight: 700; }
+.metric-sub { margin-left: 4px; font-size: 13px; color: var(--ink-soft); }
+.metric-table td .metric-sub { display: inline; }
+.metric-kind { color: var(--ink-soft); font-size: 14px; font-weight: 700; }
+.metric-int { display: flex; flex-direction: column; gap: 4px; flex: 1 1 480px; }
+.metric-note { margin: 0; }
+.metric-effect { margin: 0; display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.metric-delta { margin-left: 10px; font-weight: 700; }
+.metric-check { display: flex; align-items: center; gap: 8px; min-height: 48px; flex: 1 1 280px; }
+.metric-check input { width: 22px; height: 22px; }
+.metric-after { margin-left: 12px; }

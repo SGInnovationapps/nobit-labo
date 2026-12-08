@@ -10,6 +10,7 @@ import { StudentsView } from '../src/admin/Students'
 import { StudentDetailView } from '../src/admin/StudentDetail'
 import type { StudentRow } from '../src/admin/studentModel'
 import { ClubEventsView } from '../src/admin/ClubEvents'
+import { MetricsView } from '../src/admin/Metrics'
 import { AlertSettingsView } from '../src/admin/AlertSettings'
 import { ALERT_DEFS } from '../src/admin/alertsModel'
 import { AlertListView } from '../src/admin/AlertList'
@@ -32,7 +33,7 @@ function Frame({ children, tab }: { children: React.ReactNode; tab: string }) {
     <div className="adm-shell">
       <header className="adm-header"><div className="brand">NOBIT! 管理</div><div className="adm-user"><span>運営（運営）</span><button className="btn btn-quiet adm-logout">ログアウト</button></div></header>
       <div className="adm-body">
-        <nav className="adm-nav"><button className="adm-tab" aria-current={tab === 's' ? 'page' : undefined}>生徒一覧</button><button className="adm-tab" aria-current={tab === 'a' ? 'page' : undefined}>所属の承認</button><button className="adm-tab" aria-current={tab === 'e' ? 'page' : undefined}>大会日程</button><button className="adm-tab" aria-current={tab === 'm' ? 'page' : undefined}>クラブミッション</button><button className="adm-tab" aria-current={tab === 't' ? 'page' : undefined}>タスク管理</button><button className="adm-tab" aria-current={tab === 'al' ? 'page' : undefined}>アラート設定</button><button className="adm-tab" aria-current={tab === 'c' ? 'page' : undefined}>クラブ設定</button></nav>
+        <nav className="adm-nav"><button className="adm-tab" aria-current={tab === 's' ? 'page' : undefined}>生徒一覧</button><button className="adm-tab" aria-current={tab === 'a' ? 'page' : undefined}>所属の承認</button><button className="adm-tab" aria-current={tab === 'e' ? 'page' : undefined}>大会日程</button><button className="adm-tab" aria-current={tab === 'm' ? 'page' : undefined}>クラブミッション</button><button className="adm-tab" aria-current={tab === 't' ? 'page' : undefined}>タスク管理</button><button className="adm-tab" aria-current={tab === 'al' ? 'page' : undefined}>アラート設定</button><button className="adm-tab" aria-current={tab === 'c' ? 'page' : undefined}>クラブ設定</button><button className="adm-tab" aria-current={tab === 'mt' ? 'page' : undefined}>計測</button></nav>
         <main className="adm-main">
           <div className="field adm-club-picker"><label>クラブ</label><select><option>［クラブ名］</option></select></div>
           {children}
@@ -112,6 +113,22 @@ const screens: Record<string, React.ReactNode> = {
   students_admin: <Frame tab="s"><StudentsView board={{ ...sboard, eventDates: ['2026-10-10'], seenToday: [students[0].userId] }} today="2026-10-09" onOpen={noop} canSeen /></Frame>,
   student_detail: <Frame tab="s"><StudentDetailView {...dprops} /></Frame>,
   student_detail_op: <Frame tab="s"><StudentDetailView {...dprops} canComment={false} isOperator detail={{ ...detail, comments: [] }} /></Frame>,
+  metrics: <Frame tab="mt"><MetricsView clubName="［クラブ名］" clubs={[{ id: 'c1', name: '［クラブ名］', inviteCode: 'x', allowFreeTasks: true }]} scope="club" today="2026-12-09" busy={false} error={null} notice="施策を記録しました。" onScope={noop} onAdd={noop} onRemove={noop}
+    cohorts={[
+      { cohortWeek: '2026-12-07', students: 3, week1: null, week2: null, week4: null, week8: null },
+      { cohortWeek: '2026-11-23', students: 5, week1: 4, week2: 3, week4: null, week8: null },
+      { cohortWeek: '2026-11-02', students: 6, week1: 5, week2: 4, week4: 3, week8: null },
+      { cohortWeek: '2026-10-05', students: 8, week1: 7, week2: 5, week4: 4, week8: 3 },
+    ]}
+    opens={[
+      { weekStart: '2026-12-07', studentsOpened: 9, openDays: 14, studyDays: 10, openOnlyDays: 4, medianMinutesToRecord: 1.5 },
+      { weekStart: '2026-11-30', studentsOpened: 15, openDays: 52, studyDays: 41, openOnlyDays: 11, medianMinutesToRecord: 2.0 },
+      { weekStart: '2026-11-23', studentsOpened: 0, openDays: 0, studyDays: 0, openOnlyDays: 0, medianMinutesToRecord: null },
+    ]}
+    interventions={[
+      { id: 'i1', clubId: 'c1', startedOn: '2026-12-07', hypothesis: 1, title: '再開の声かけを公式LINE から送り始めた', note: null, beforeStudents: 18, beforeDaysPerWeek: 1.4, afterStudents: null, afterDaysPerWeek: null, afterDays: 2 },
+      { id: 'i2', clubId: 'c1', startedOn: '2026-11-16', hypothesis: 3, title: '今日の1問の配信を始めた', note: '平日のみ、運営が配信', beforeStudents: 14, beforeDaysPerWeek: 1.2, afterStudents: 16, afterDaysPerWeek: 1.9, afterDays: 14 },
+    ]} /></Frame>,
   events: <Frame tab="e"><ClubEventsView clubName="［クラブ名］" today="2026-10-09" busy={false} error={null} notice="日程を追加しました。" onAdd={noop} onAddRange={noop} onRemove={noop} events={[
     { id: 'e1', date: '2026-10-09', kind: 'camp', note: '秋合宿 2日目' },
     { id: 'e2', date: '2026-10-25', kind: 'tournament', note: '県大会' },
