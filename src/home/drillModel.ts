@@ -3,8 +3,8 @@
 export const DRILL_SUBJECTS = ['英語', '理科', '社会'] as const
 export type DrillSubject = (typeof DRILL_SUBJECTS)[number]
 
-/** おまかせ・単元・まちがえた問題 */
-export type DrillMode = 'mixed' | 'unit' | 'wrong'
+/** おまかせ・単元・まちがえた問題。quiz は講師のクイズの課題（仕様書 v1.9 11-2） */
+export type DrillMode = 'mixed' | 'unit' | 'wrong' | 'quiz'
 
 /** 1回で解く問題の数（仕様書 v1.8：10問） */
 export const DRILL_TOTAL = 10
@@ -27,6 +27,7 @@ export function isDrillSubject(s: string): s is DrillSubject {
 
 /** 何を解いているかの一言。記録の内容にも同じ言い方で入る */
 export function modeLabel(mode: DrillMode, category: string | null): string {
+  if (mode === 'quiz') return category ?? 'クイズ'
   if (mode === 'wrong') return 'まちがえた問題'
   if (mode === 'unit') return category ?? '単元'
   return 'おまかせ'
@@ -86,6 +87,12 @@ export function recordedNote(recorded: boolean, via: 'tag' | 'task' | null, subj
   return coins > 0 ? `${head}　🪙+${coins}` : head
 }
 
+/** クイズの課題を解き終えたあとの一文 */
+export function quizRecordedNote(recorded: boolean, coins: number): string {
+  if (!recorded) return '答えは保存しました。課題の完了は記録できませんでした。ホームを開き直してください。'
+  return coins > 0 ? `課題を完了しました　🪙+${coins}` : '課題を完了しました'
+}
+
 /** 問題文の一部分。underline が true のところが下線部（ラボドリの <u> … </u>） */
 export type MarkedPart = { text: string; underline: boolean }
 
@@ -130,5 +137,7 @@ export function drillErrorMessage(e: unknown): string {
   if (m.includes('session_finished')) return 'このドリルは終わっています。'
   if (m.includes('session_not_found')) return 'ドリルが見つかりませんでした。もう一度始めてください。'
   if (m.includes('forbidden')) return 'この操作はできません。'
+  if (m.includes('already_completed')) return 'このクイズはもう完了しています。'
+  if (m.includes('not_a_quiz_task') || m.includes('task_not_found')) return 'クイズが見つかりませんでした。ホームを開き直してください。'
   return '通信できませんでした。少し待って、もう一度お試しください。'
 }

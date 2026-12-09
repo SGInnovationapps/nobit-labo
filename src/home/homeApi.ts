@@ -71,9 +71,14 @@ type TaskDetail = {
   drill_total: number | null
   note?: string | null
   due_on?: string | null
+  task_type?: string | null
+  quiz_total?: number | null
 }
 
-type AssignmentInfoRow = { user_task_id: string; note: string | null; assigned_by: string | null; seen_by: string | null }
+type AssignmentInfoRow = {
+  user_task_id: string; note: string | null; assigned_by: string | null; seen_by: string | null
+  task_type?: string | null; quiz_count?: number | null
+}
 
 type TaskRow = {
   id: string
@@ -147,6 +152,7 @@ export async function loadHome(clubId: string): Promise<HomeData> {
       drill: t.drill_subject
         ? { subject: t.drill_subject, category: t.drill_category, total: t.drill_total ?? 10 }
         : null,
+      quiz: t.task_type === 'quiz' ? { total: extra?.quiz_count ?? t.quiz_total ?? 0 } : null,
       note: extra?.note ?? t.note ?? null,
       assignedBy: extra?.assigned_by ?? null,
       seenBy: extra?.seen_by ?? null,

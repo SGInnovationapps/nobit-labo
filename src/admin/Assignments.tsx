@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { jstDate } from '../home/homeModel'
-import { createAssignment, endAssignment, loadAssignmentBoard } from './adminApi'
+import { createAssignment, endAssignment, loadAssignmentBoard, loadQuizCategories, orgWord } from './adminApi'
 import type { Club } from './adminApi'
-import { orgWord } from './adminApi'
 import {
-  assignmentStatus, columnCount, DAILY_TASK_COINS_CAP, dueLabel, emptyAssignment, gradeLabel, groupAssignments, NOTE_MAX, recipientsLabel,
-  TEACHER_TASK_COINS, typeLabel, validateAssignment,
+  assignmentStatus, columnCount, DAILY_TASK_COINS_CAP, draftFromPrefill, dueLabel, emptyAssignment, gradeLabel, groupAssignments, NOTE_MAX,
+  QUIZ_MAX, recipientsLabel, TEACHER_TASK_COINS, typeLabel, validateAssignment,
 } from './assignmentModel'
-import type { Assignment, AssignmentBoard, AssignmentDraft, AssignmentErrors, Audience } from './assignmentModel'
+import type { Assignment, AssignmentBoard, AssignmentDraft, AssignmentErrors, Audience, QuizPrefill, QuizSource } from './assignmentModel'
+import { plainBody, SOURCE_LABEL } from './questionModel'
+import type { QuizCategory } from './questionModel'
 import { RECURRENCES, STATUS_LABEL, SUBJECTS, TASK_GRADES } from './taskModel'
 import type { TaskStatus } from './taskModel'
 
 // 画面11（学習教室の講師）：課題の一覧と、課題を出すフォーム。仕様書 v1.9 11-2
-// 種類は当面「完了報告」だけ（4択クイズは後の段階）
+// 種類は「完了報告」と「4択クイズ」。クイズの問題は、問題の画面（19）で選ぶか、おまかせ（単元と問題数）
 
 type ViewProps = {
   clubName: string
@@ -29,6 +30,12 @@ type ViewProps = {
   onCreate: (d: AssignmentDraft) => Promise<boolean>
   onEnd: (a: Assignment) => void
   onOpenProgress?: () => void
+  /** 問題の画面（19）から持ってきた、クイズの初期値 */
+  prefill?: QuizPrefill | null
+  /** 問題の画面を開く（クイズの問題を選ぶ） */
+  onOpenQuestions?: () => void
+  /** おまかせの単元の一覧を読む */
+  loadCategories?: (subject: string) => Promise<QuizCategory[]>
 }
 
 const TABS: TaskStatus[] = ['active', 'scheduled', 'ended']
@@ -80,7 +87,7 @@ export function AssignmentsView(p: ViewProps) {
                   return (
                     <tr key={a.id}>
                       <td>
-                        <p className="adm-sub">{a.subject}・{typeLabel(a)}{a.createdByRole === 'operator' ? '・運営の配信' : ''}</p>
+                        <p className="adm-sub">{a.subject}・{typeLabel(a)}{a.quizAuto && a.quizCategory ? `（${a.quizCategory}）` : ''}{a.createdByRole === 'operator' ? '・運営の配信' : ''}</p>
                         <p className="adm-name">{a.title}</p>
                       </td>
                       <td>{recipientsLabel(a, p.word)}</td>
@@ -114,7 +121,11 @@ export function AssignmentsView(p: ViewProps) {
           )}
         </section>
 
-        <AssignmentForm today={p.today} busy={p.busy} word={p.word} students={p.board.students} onSubmit={p.onCreate} />
+        <AssignmentForm
+          key={p.prefill ? JSON.stringify(p.prefill) : 'blank'}
+          today={p.today} busy={p.busy} word={p.word} students={p.board.students} onSubmit={p.onCreate}
+          prefill={p.prefill ?? null} onOpenQuestions={p.onOpenQuestions} loadCategories={p.loadCategories}
+        />
       </div>
     </>
   )
@@ -126,7 +137,15 @@ type FormProps = {
   word: string
   students: AssignmentBoard['students']
   onSubmit: (d: AssignmentDraft) => Promise<boolean>
+  prefill?: QuizPrefill | null
+  onOpenQuestions?: () => void
+  loadCategories?: (subject: string) => Promise<QuizCategory[]>
 }
+
+const QUIZ_SOURCES: ReadonlyArray<{ value: QuizSource; label: string }> = [
+  { value: 'pick', label: '問題を選ぶ' },
+  { value: 'auto', label: 'おまかせ' },
+]
 
 const AUDIENCES: ReadonlyArray<{ value: Audience; label: (word: string) => string }> = [
   { value: 'all', label: (w) => `${w}の全員` },
@@ -134,8 +153,16 @@ const AUDIENCES: ReadonlyArray<{ value: Audience; label: (word: string) => strin
   { value: 'pick', label: () => '生徒を選ぶ' },
 ]
 
-export function AssignmentForm({ today, busy, word, students, onSubmit }: FormProps) {
-  const [d, setD] = useState<AssignmentDraft>(() => emptyAssignment(today))
+export function AssignmentForm({ today, busy, word, students, onSubmit, prefill, onOpenQuestions, loadCategories }: FormProps) {
+  const [d, setD] = useState<AssignmentDraft>(() => (prefill ? draftFromPrefill(today, prefill) : emptyAssignment(today)))
+  const [categories, setCategories] = useState<QuizCategory[] | null>(null)
+  const wantsCategories = d.taskType === 'quiz' && d.quizSource === 'auto'
+  useEffect(() => {
+    if (!wantsCategories || !loadCategories) return
+    let alive = true
+    loadCategories(d.subject).then((c) => { if (alive) setCategories(c) }, (e) => { console.error(e); if (alive) setCategories([]) })
+    return () => { alive = false }
+  }, [wantsCategories, d.subject, loadCategories])
   const [shown, setShown] = useState<AssignmentErrors>({})
   const [picking, setPicking] = useState(false)
   const set = <K extends keyof AssignmentDraft>(k: K, v: AssignmentDraft[K]) => setD((x) => ({ ...x, [k]: v }))
@@ -165,14 +192,18 @@ export function AssignmentForm({ today, busy, word, students, onSubmit }: FormPr
 
       <fieldset className="seg seg-wide">
         <legend>種類</legend>
-        <button type="button" className="seg-btn" aria-pressed="true">完了報告</button>
-        <button type="button" className="seg-btn" disabled title="後の段階で使えるようになります">4択クイズ（準備中）</button>
+        <button type="button" className="seg-btn" aria-pressed={d.taskType === 'report'} onClick={() => set('taskType', 'report')}>完了報告</button>
+        <button type="button" className="seg-btn" aria-pressed={d.taskType === 'quiz'} onClick={() => set('taskType', 'quiz')}>4択クイズ</button>
       </fieldset>
 
       <div className="asg-grid-2">
         <div className="field">
           <label htmlFor="a-subject">教科</label>
-          <select id="a-subject" value={d.subject} onChange={(e) => set('subject', e.target.value)}>
+          <select id="a-subject" value={d.subject} onChange={(e) => {
+            const subject = e.target.value
+            // クイズの問題は1つの教科から。教科を変えたら、選んだ問題と単元は外す
+            setD((x) => ({ ...x, subject, questions: x.subject === subject ? x.questions : [], quizCategory: x.subject === subject ? x.quizCategory : '' }))
+          }}>
             {SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
@@ -182,6 +213,63 @@ export function AssignmentForm({ today, busy, word, students, onSubmit }: FormPr
           {shown.title && <p className="error">{shown.title}</p>}
         </div>
       </div>
+
+      {d.taskType === 'quiz' && (
+        <div className="asg-quiz">
+          <fieldset className="seg seg-wide">
+            <legend>問題</legend>
+            {QUIZ_SOURCES.map((q) => (
+              <button key={q.value} type="button" className="seg-btn" aria-pressed={d.quizSource === q.value} onClick={() => set('quizSource', q.value)}>{q.label}</button>
+            ))}
+          </fieldset>
+          {d.quizSource === 'pick' ? (
+            <>
+              <p className="asg-quiz-count">
+                選んだ問題 <span className="num adm-strong">{d.questions.length}</span> 問
+                <span className="adm-sub">（1〜{QUIZ_MAX}問。この順に出ます）</span>
+              </p>
+              {d.questions.length > 0 && (
+                <ol className="asg-quiz-list">
+                  {d.questions.map((q, i) => (
+                    <li key={q.id}>
+                      <span className="num asg-quiz-n">問{i + 1}</span>
+                      <span className="asg-quiz-body">{plainBody(q.body)}</span>
+                      <span className="adm-sub">{SOURCE_LABEL[q.source]}</span>
+                      <button type="button" className="btn btn-quiet" aria-label={`「${plainBody(q.body)}」を外す`} onClick={() => set('questions', d.questions.filter((x) => x.id !== q.id))}>外す</button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {onOpenQuestions && (
+                <button type="button" className="btn btn-secondary adm-inline" onClick={onOpenQuestions}>
+                  {d.questions.length === 0 ? '「問題」の画面で選ぶ' : '「問題」の画面で選び直す'}
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="asg-grid-2">
+              <div className="field">
+                <label htmlFor="a-qcat">単元</label>
+                <select id="a-qcat" value={d.quizCategory} onChange={(e) => set('quizCategory', e.target.value)}>
+                  <option value="">すべての単元</option>
+                  {d.quizCategory !== '' && !(categories ?? []).some((c) => c.category === d.quizCategory) && <option value={d.quizCategory}>{d.quizCategory}</option>}
+                  {(categories ?? []).map((c) => (
+                    <option key={c.category} value={c.category}>{c.category}（{c.bank + c.club}問）</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="a-qtotal">問題数</label>
+                <input id="a-qtotal" type="text" inputMode="numeric" value={d.quizTotal} onChange={(e) => set('quizTotal', e.target.value)} aria-invalid={!!shown.quiz} />
+              </div>
+              <p className="adm-hint muted asg-span-2">
+                生徒が始めるときに、共通の問題と{word}の問題から選びます。くり返す課題では、毎回ちがう問題が出ます。単元を決めないときは、共通の問題は生徒の学年までです。
+              </p>
+            </div>
+          )}
+          {shown.quiz && <p className="error">{shown.quiz}</p>}
+        </div>
+      )}
 
       <div className="field">
         <label htmlFor="a-note">メモ</label>
@@ -255,6 +343,7 @@ export function AssignmentForm({ today, busy, word, students, onSubmit }: FormPr
         <p className="muted adm-hint">
           ごほうび <span className="num">{TEACHER_TASK_COINS}</span> コイン（配信の報酬は1日 <span className="num">{DAILY_TASK_COINS_CAP}</span> コインまで）。
           生徒は、アプリのホームを開いたときに今日の分を受け取ります。
+          {d.taskType === 'quiz' && ' クイズは全問に答えたら完了です（正解数は問いません）。正解は生徒の端末に送らず、サーバーで採点します。'}
         </p>
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? '出しています…' : '課題を出す'}</button>
       </div>
@@ -264,13 +353,24 @@ export function AssignmentForm({ today, busy, word, students, onSubmit }: FormPr
 
 const LOAD_FAIL = '読み込めませんでした。通信を確認して、もう一度お試しください。'
 
-export default function AssignmentsPage({ club, isOperator, onOpenProgress }: { club: Club; isOperator: boolean; onOpenProgress?: () => void }) {
+type PageProps = {
+  club: Club
+  isOperator: boolean
+  onOpenProgress?: () => void
+  prefill?: QuizPrefill | null
+  onOpenQuestions?: () => void
+  /** 課題を出したら、問題の画面から持ってきた初期値を捨てる */
+  onCreated?: () => void
+}
+
+export default function AssignmentsPage({ club, isOperator, onOpenProgress, prefill, onOpenQuestions, onCreated }: PageProps) {
   const [board, setBoard] = useState<AssignmentBoard | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const today = board?.today || jstDate(Date.now())
+  const loadCats = useCallback((subject: string) => loadQuizCategories(club.id, subject), [club.id])
 
   const load = useCallback(async () => {
     try {
@@ -293,11 +393,17 @@ export default function AssignmentsPage({ club, isOperator, onOpenProgress }: { 
     try {
       await createAssignment(club.id, d, today)
       setNotice(`「${d.title.trim()}」を出しました。`)
+      onCreated?.()
       await load()
       return true
     } catch (e) {
       console.error(e)
-      setError('課題を出せませんでした。入力と通信を確認して、もう一度お試しください。')
+      const m = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : ''
+      setError(m.includes('no_questions')
+        ? 'この教科・単元には出せる問題がありません。単元を変えるか、「問題」の画面で問題を作ってください。'
+        : m.includes('invalid_quiz')
+          ? '選んだ問題を使えませんでした。教科がそろっているか、使わないことにした問題がないかを確かめてください。'
+          : '課題を出せませんでした。入力と通信を確認して、もう一度お試しください。')
       return false
     } finally {
       setBusy(false)
@@ -343,6 +449,9 @@ export default function AssignmentsPage({ club, isOperator, onOpenProgress }: { 
       onCreate={onCreate}
       onEnd={(a) => void onEnd(a)}
       onOpenProgress={onOpenProgress}
+      prefill={prefill}
+      onOpenQuestions={onOpenQuestions}
+      loadCategories={loadCats}
     />
   )
 }

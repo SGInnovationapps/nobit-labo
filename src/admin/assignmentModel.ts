@@ -27,6 +27,12 @@ export type Assignment = {
   createdByRole: 'operator' | 'teacher' | null
   createdByName: string | null
   archivedAt: string | null
+  /** クイズの問題数（選んだ問題の数か、おまかせの問題数）。完了報告は null */
+  quizCount: number | null
+  /** おまかせのクイズの単元（null はすべての単元か、問題を選んだクイズ） */
+  quizCategory: string | null
+  /** おまかせのクイズか（生徒が始めるときに問題を選ぶ）。false は問題を選んだクイズか完了報告 */
+  quizAuto: boolean
 }
 
 export type BoardStudent = { id: string; name: string | null; grade: number | null }
@@ -38,6 +44,9 @@ export type BoardCell = {
   taskDate: string
   completedAt: string | null
   seenAt: string | null
+  /** クイズの正解数と問題数（解き終えた最後の1回）。完了報告は null */
+  quizCorrect: number | null
+  quizTotal: number | null
 }
 
 export type AssignmentBoard = {
@@ -71,6 +80,9 @@ export function parseBoard(raw: unknown): AssignmentBoard {
       createdByRole: t.created_by_role === 'teacher' ? 'teacher' : t.created_by_role === 'operator' ? 'operator' : null,
       createdByName: str(t.created_by_name),
       archivedAt: str(t.archived_at),
+      quizCount: num(t.quiz_count),
+      quizCategory: str(t.quiz_category),
+      quizAuto: t.quiz_auto === true,
     })),
     students: arr(r.students).map((s) => ({ id: String(s.id), name: str(s.name), grade: num(s.grade) })),
     cells: arr(r.cells).map((c) => ({
@@ -80,6 +92,8 @@ export function parseBoard(raw: unknown): AssignmentBoard {
       taskDate: String(c.task_date ?? ''),
       completedAt: str(c.completed_at),
       seenAt: str(c.seen_at),
+      quizCorrect: num(c.quiz_correct),
+      quizTotal: num(c.quiz_total),
     })),
   }
 }
@@ -132,9 +146,11 @@ export function dueLabel(a: Pick<Assignment, 'dueOn' | 'recurrence'>): string {
   return a.dueOn ? md(a.dueOn) : 'なし'
 }
 
-/** 課題の種類の表示 */
-export function typeLabel(a: Pick<Assignment, 'taskType'>): string {
-  return a.taskType === 'quiz' ? '4択クイズ' : '完了報告'
+/** 課題の種類の表示：「完了報告」「4択クイズ 10問」「4択クイズ おまかせ 5問」 */
+export function typeLabel(a: Pick<Assignment, 'taskType'> & Partial<Pick<Assignment, 'quizCount' | 'quizAuto'>>): string {
+  if (a.taskType !== 'quiz') return '完了報告'
+  if (a.quizCount == null) return '4択クイズ'
+  return `4択クイズ${a.quizAuto ? ' おまかせ' : ''} ${a.quizCount}問`
 }
 
 /** メモの1行目（ホームと同じ規則） */
@@ -144,7 +160,7 @@ export type CellView =
   | { kind: 'notTarget' }
   | { kind: 'todo' }
   | { kind: 'overdue' }
-  | { kind: 'done'; userTaskId: string; completedAt: string; seen: boolean }
+  | { kind: 'done'; userTaskId: string; completedAt: string; seen: boolean; score: { correct: number; total: number } | null }
 
 /**
  * マスの中身。完了時刻、未完了は空白、期限を過ぎた未完了は「期限切れ」、出していない生徒は「—」。
@@ -153,7 +169,10 @@ export type CellView =
 export function cellView(a: Assignment, s: BoardStudent, cells: ReadonlyArray<BoardCell>, today: string): CellView {
   if (!isTarget(a, s)) return { kind: 'notTarget' }
   const c = cells.find((x) => x.taskId === a.id && x.studentId === s.id)
-  if (c && c.completedAt) return { kind: 'done', userTaskId: c.userTaskId, completedAt: c.completedAt, seen: c.seenAt !== null }
+  if (c && c.completedAt) {
+    const score = a.taskType === 'quiz' && c.quizCorrect !== null && c.quizTotal !== null ? { correct: c.quizCorrect, total: c.quizTotal } : null
+    return { kind: 'done', userTaskId: c.userTaskId, completedAt: c.completedAt, seen: c.seenAt !== null, score }
+  }
   if (a.recurrence === 'none' && a.dueOn !== null && a.dueOn < today) return { kind: 'overdue' }
   return { kind: 'todo' }
 }
@@ -215,6 +234,16 @@ export function timeLabel(iso: string): string {
 
 export type Audience = 'all' | 'grade' | 'pick'
 
+/** クイズの問題の出し方：選んだ問題（並びつき）か、おまかせ（単元と問題数） */
+export type QuizSource = 'pick' | 'auto'
+
+/** 選んだ問題（フォームに出す分） */
+export type PickedQuestion = { id: string; body: string; source: 'bank' | 'club' }
+
+/** クイズの問題数の上限（仕様書 v1.9 11-2：1〜30問） */
+export const QUIZ_MAX = 30
+export const QUIZ_AUTO_DEFAULT = 10
+
 export type AssignmentDraft = {
   title: string
   subject: string
@@ -225,13 +254,34 @@ export type AssignmentDraft = {
   dueOn: string
   recurrence: Recurrence
   minutes: string
+  taskType: 'report' | 'quiz'
+  quizSource: QuizSource
+  /** 選んだ問題（並びのまま）。問題の画面（19）で選ぶ */
+  questions: PickedQuestion[]
+  /** おまかせの単元（'' はすべての単元）と問題数 */
+  quizCategory: string
+  quizTotal: string
 }
 
 export function emptyAssignment(today: string): AssignmentDraft {
-  return { title: '', subject: '数学', note: '', audience: 'all', grades: [], studentIds: [], dueOn: today, recurrence: 'none', minutes: '' }
+  return {
+    title: '', subject: '数学', note: '', audience: 'all', grades: [], studentIds: [], dueOn: today, recurrence: 'none', minutes: '',
+    taskType: 'report', quizSource: 'pick', questions: [], quizCategory: '', quizTotal: String(QUIZ_AUTO_DEFAULT),
+  }
 }
 
-export type AssignmentErrors = Partial<Record<'title' | 'note' | 'audience' | 'dueOn' | 'minutes', string>>
+/** 問題の画面から「この問題で課題を作る」「おまかせで10問」を押したときの、フォームの初期値 */
+export type QuizPrefill =
+  | { source: 'pick'; subject: string; questions: PickedQuestion[] }
+  | { source: 'auto'; subject: string; category: string; total: number }
+
+export function draftFromPrefill(today: string, p: QuizPrefill): AssignmentDraft {
+  const d = emptyAssignment(today)
+  if (p.source === 'pick') return { ...d, taskType: 'quiz', subject: p.subject, quizSource: 'pick', questions: p.questions.slice(0, QUIZ_MAX) }
+  return { ...d, taskType: 'quiz', subject: p.subject, quizSource: 'auto', quizCategory: p.category, quizTotal: String(p.total) }
+}
+
+export type AssignmentErrors = Partial<Record<'title' | 'note' | 'audience' | 'dueOn' | 'minutes' | 'quiz', string>>
 
 export function validateAssignment(d: AssignmentDraft, today: string): AssignmentErrors {
   const e: AssignmentErrors = {}
@@ -246,6 +296,15 @@ export function validateAssignment(d: AssignmentDraft, today: string): Assignmen
   if (d.minutes.trim() !== '') {
     const m = Number(d.minutes.trim())
     if (!Number.isInteger(m) || m < 1 || m > 600) e.minutes = '見込み時間は1〜600分の整数で入れてください'
+  }
+  if (d.taskType === 'quiz') {
+    if (d.quizSource === 'pick') {
+      if (d.questions.length === 0) e.quiz = '問題を1問以上選んでください（「問題」の画面で選べます）'
+      else if (d.questions.length > QUIZ_MAX) e.quiz = `問題は${QUIZ_MAX}問までです`
+    } else {
+      const n = Number(d.quizTotal.trim())
+      if (!Number.isInteger(n) || n < 1 || n > QUIZ_MAX) e.quiz = `問題数は1〜${QUIZ_MAX}の整数で入れてください`
+    }
   }
   return e
 }
@@ -264,5 +323,72 @@ export function assignmentParams(clubId: string, d: AssignmentDraft, today: stri
     p_estimated_minutes: minutes,
     p_target_grades: d.audience === 'grade' ? [...d.grades].sort((a, b) => a - b) : null,
     p_student_ids: d.audience === 'pick' ? d.studentIds : null,
+    // 完了報告では、クイズの引数を送らない（クイズの段階の DB を反映する前でも、完了報告は出せるように）
+    ...(d.taskType === 'quiz'
+      ? d.quizSource === 'pick'
+        ? { p_task_type: 'quiz', p_question_ids: d.questions.map((q) => q.id) }
+        : { p_task_type: 'quiz', p_quiz_category: d.quizCategory.trim() === '' ? null : d.quizCategory.trim(), p_quiz_total: Number(d.quizTotal.trim()) }
+      : {}),
   }
+}
+
+// ---- クイズの結果（講師・運営） ----
+
+export type QuizResultQuestion = {
+  id: string
+  position: number | null
+  body: string
+  answer: string
+  category: string
+  source: 'bank' | 'club'
+  answered: number
+  correct: number
+}
+
+export type QuizResultStudent = { id: string; name: string | null; correct: number; total: number; finishedAt: string | null; missed: string[] }
+
+export type QuizResult = {
+  taskId: string
+  title: string
+  subject: string
+  date: string | null
+  finished: number
+  questions: QuizResultQuestion[]
+  students: QuizResultStudent[]
+}
+
+export function parseQuizResult(raw: unknown): QuizResult {
+  const r = (raw ?? {}) as Record<string, unknown>
+  const arr = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? (v as Array<Record<string, unknown>>) : [])
+  return {
+    taskId: String(r.task_id ?? ''),
+    title: String(r.title ?? ''),
+    subject: String(r.subject ?? ''),
+    date: str(r.date),
+    finished: num(r.finished) ?? 0,
+    questions: arr(r.questions).map((q) => ({
+      id: String(q.id), position: num(q.position), body: String(q.body ?? ''), answer: String(q.answer ?? ''),
+      category: String(q.category ?? ''), source: q.source === 'club' ? 'club' : 'bank',
+      answered: num(q.answered) ?? 0, correct: num(q.correct) ?? 0,
+    })),
+    students: arr(r.students).map((s) => ({
+      id: String(s.id), name: str(s.name), correct: num(s.correct) ?? 0, total: num(s.total) ?? 0,
+      finishedAt: str(s.finished_at), missed: Array.isArray(s.missed) ? (s.missed as unknown[]).map(String) : [],
+    })),
+  }
+}
+
+/** 正解率の低い問題から並べる（伸ばしどころが上）。答えた人がいない問題は最後 */
+export function hardestFirst(qs: ReadonlyArray<QuizResultQuestion>): QuizResultQuestion[] {
+  const rate = (q: QuizResultQuestion) => (q.answered === 0 ? 2 : q.correct / q.answered)
+  return [...qs].sort((a, b) => rate(a) - rate(b) || (a.position ?? 99) - (b.position ?? 99))
+}
+
+/** 「問題 3」など、生徒のまちがえた問題を番号で示す（選んだクイズは並びの番号、おまかせは問題文の頭） */
+export function missedLabel(id: string, qs: ReadonlyArray<QuizResultQuestion>): string {
+  const q = qs.find((x) => x.id === id)
+  if (!q) return '（問題）'
+  if (q.position !== null) return `問${q.position}`
+  const head = [...q.body.replace(/<\/?u>/gi, '')].slice(0, 12).join('')
+  return head.length < [...q.body].length ? `${head}…` : head
 }

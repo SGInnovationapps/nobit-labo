@@ -497,6 +497,10 @@ p { margin: 0; }
 .drill { display: flex; flex-direction: column; gap: 16px; padding-bottom: 40px; }
 .drill-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
 .drill-title { margin: 0; font-size: 24px; font-weight: 700; }
+/* ドリル・クイズの見出しの「やめる」「あとで続ける」「閉じる」（文字だけのボタン、タップ領域44px） */
+.pick-close { min-height: 44px; min-width: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pick-close:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.pick-close:disabled { color: var(--ink-soft); cursor: default; }
 .drill-where { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
 .drill-mode { color: var(--ink-soft); font-weight: 500; }
 .drill-subjects { display: flex; gap: 8px; }

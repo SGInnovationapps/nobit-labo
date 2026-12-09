@@ -204,3 +204,20 @@ export async function loadDrillResult(sessionId: string): Promise<DrillSummary> 
     }),
   }
 }
+
+/** クイズの課題を始める。やりかけがあれば続きから（答えた数と正解数も返る） */
+export async function startQuiz(userTaskId: string): Promise<DrillStart & { answered: number; correct: number }> {
+  const { data, error } = await supabase.rpc('start_quiz', { p_user_task_id: userTaskId })
+  if (error) throw error
+  const d = data as Row
+  return {
+    sessionId: String(d.session_id),
+    subject: String(d.subject),
+    mode: 'quiz',
+    category: (d.category as string | null) ?? null,
+    total: Number(d.total),
+    answered: Number(d.answered ?? 0),
+    correct: Number(d.correct ?? 0),
+    question: toQuestion(d.question),
+  }
+}
