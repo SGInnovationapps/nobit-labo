@@ -6,6 +6,8 @@ import type { Club, Me } from './adminApi'
 import Approvals from './Approvals'
 import AssignmentProgress from './AssignmentProgress'
 import Assignments from './Assignments'
+import type { QuizPrefill } from './assignmentModel'
+import Questions from './Questions'
 import AlertList from './AlertList'
 import AlertSettings from './AlertSettings'
 import ClubEvents from './ClubEvents'
@@ -18,7 +20,7 @@ import Students from './Students'
 import Tasks from './Tasks'
 import './admin.css'
 
-type Tab = 'students' | 'approvals' | 'events' | 'assignments' | 'progress' | 'missions' | 'alerts' | 'tasks' | 'clubs' | 'metrics'
+type Tab = 'students' | 'approvals' | 'events' | 'assignments' | 'progress' | 'questions' | 'missions' | 'alerts' | 'tasks' | 'clubs' | 'metrics'
 type Ready = { me: Me; clubs: Club[] }
 
 function useSession(): Session | null | undefined {
@@ -43,6 +45,8 @@ function Signed({ userId }: { userId: string }) {
   const [tab, setTab] = useState<Tab>('students')
   const [studentId, setStudentId] = useState<string | null>(null)
   const [clubId, setClubId] = useState<string | null>(null)
+  // 問題の画面（19）で選んだクイズの問題。課題（11）のフォームの初期値にする
+  const [quizPrefill, setQuizPrefill] = useState<QuizPrefill | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -98,7 +102,7 @@ function Signed({ userId }: { userId: string }) {
   const allowed = (t: Tab): boolean => {
     if (t === 'students') return true
     if (t === 'approvals' || t === 'events') return canManage
-    if (t === 'assignments' || t === 'progress') return canAssign
+    if (t === 'assignments' || t === 'progress' || t === 'questions') return canAssign
     return isOperator
   }
   const activeTab: Tab = allowed(tab) ? tab : 'students'
@@ -128,6 +132,11 @@ function Signed({ userId }: { userId: string }) {
           {canAssign && (
             <button type="button" className="adm-tab" aria-current={activeTab === 'progress' ? 'page' : undefined} onClick={() => setTab('progress')}>
               課題の進捗
+            </button>
+          )}
+          {canAssign && (
+            <button type="button" className="adm-tab" aria-current={activeTab === 'questions' ? 'page' : undefined} onClick={() => setTab('questions')}>
+              問題
             </button>
           )}
           {canManage && (
@@ -171,7 +180,7 @@ function Signed({ userId }: { userId: string }) {
           {clubs.length > 0 && (
             <div className="field adm-club-picker">
               <label htmlFor="club-picker">{isOperator ? 'クラブ・教室' : word}</label>
-              <select id="club-picker" value={clubId ?? ''} onChange={(e) => { setClubId(e.target.value); setStudentId(null) }}>
+              <select id="club-picker" value={clubId ?? ''} onChange={(e) => { setClubId(e.target.value); setStudentId(null); setQuizPrefill(null) }}>
                 {clubs.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}{isOperator && c.orgType === 'classroom' ? '（教室）' : ''}</option>
                 ))}
@@ -194,10 +203,15 @@ function Signed({ userId }: { userId: string }) {
             ))}
 
           {activeTab === 'assignments' && club && (
-            <Assignments key={club.id} club={club} isOperator={isOperator} onOpenProgress={() => setTab('progress')} />
+            <Assignments key={club.id} club={club} isOperator={isOperator} onOpenProgress={() => setTab('progress')}
+              prefill={quizPrefill} onOpenQuestions={() => setTab('questions')} onCreated={() => setQuizPrefill(null)} />
           )}
 
           {activeTab === 'progress' && club && <AssignmentProgress key={club.id} club={club} />}
+
+          {activeTab === 'questions' && club && (
+            <Questions key={club.id} club={club} onMakeQuiz={(pf) => { setQuizPrefill(pf); setTab('assignments') }} />
+          )}
 
           {activeTab === 'approvals' &&
             (club ? (

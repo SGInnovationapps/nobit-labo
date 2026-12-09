@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { jstDate } from '../home/homeModel'
-import { loadAssignmentBoard, markAssignmentsSeen, orgWord } from './adminApi'
+import { loadAssignmentBoard, loadQuizResult, markAssignmentsSeen, orgWord } from './adminApi'
 import type { Club } from './adminApi'
 import {
-  cellView, columnCount, dueLabel, filterByGrade, gradeLabel, gradesPresent, progressTasks, timeLabel, unseenDone,
+  cellView, columnCount, dueLabel, filterByGrade, gradeLabel, gradesPresent, hardestFirst, missedLabel, progressTasks, timeLabel, unseenDone,
 } from './assignmentModel'
-import type { AssignmentBoard } from './assignmentModel'
+import type { Assignment, AssignmentBoard, QuizResult } from './assignmentModel'
+import { plainBody, SOURCE_LABEL } from './questionModel'
 
-// 画面18（学習教室の講師）：生徒×課題の表。マスは完了時刻（クイズは後の段階で「8/10」）、未完了は空白、
-// 期限を過ぎた未完了は「期限切れ」、出していない生徒は「—」。完了に「見たよ」を1タップで付ける。仕様書 v1.9 11-2
+// 画面18（学習教室の講師）：生徒×課題の表。マスは完了時刻、クイズは正解数（8/10）、未完了は空白、
+// 期限を過ぎた未完了は「期限切れ」、出していない生徒は「—」。完了に「見たよ」を1タップで付ける。
+// クイズの列の見出しから、問題ごとの正解数と生徒ごとのまちがえた問題を開く。仕様書 v1.9 11-2
 
 type ViewProps = {
   clubName: string
@@ -20,6 +22,10 @@ type ViewProps = {
   notice: string | null
   onGrade: (g: number | null) => void
   onSeen: (userTaskIds: string[]) => void
+  /** 開いているクイズの結果（なければ null） */
+  quiz?: { task: Assignment; result: QuizResult | null; error: string | null } | null
+  onOpenQuiz?: (a: Assignment) => void
+  onCloseQuiz?: () => void
 }
 
 export function AssignmentProgressView(p: ViewProps) {
@@ -68,8 +74,13 @@ export function AssignmentProgressView(p: ViewProps) {
                   return (
                     <th scope="col" key={a.id}>
                       <span className="adm-sub">{a.subject}・期限 <span className="num">{dueLabel(a)}</span></span>
-                      <span className="asg-th-title">{a.title}</span>
+                      <span className="asg-th-title">{a.title}{a.taskType === 'quiz' && '（クイズ）'}</span>
                       <span className="asg-th-count">完了 <span className="num">{c.done}/{c.total}</span></span>
+                      {a.taskType === 'quiz' && p.onOpenQuiz && (
+                        <button type="button" className="asg-quiz-open" aria-pressed={p.quiz?.task.id === a.id} onClick={() => p.onOpenQuiz?.(a)}>
+                          問題ごとの結果
+                        </button>
+                      )}
                     </th>
                   )
                 })}
@@ -88,7 +99,11 @@ export function AssignmentProgressView(p: ViewProps) {
                     if (v.kind === 'todo') return <td key={a.id}><span className="sr-only">まだ</span></td>
                     return (
                       <td key={a.id}>
-                        <span className="num asg-time">{timeLabel(v.completedAt)}</span>
+                        {v.score ? (
+                          <span className="num asg-score" title={`${timeLabel(v.completedAt)} 完了`}>{v.score.correct}/{v.score.total}</span>
+                        ) : (
+                          <span className="num asg-time">{timeLabel(v.completedAt)}</span>
+                        )}
                         {v.seen ? (
                           <span className="asg-seen">見た</span>
                         ) : (
@@ -107,8 +122,11 @@ export function AssignmentProgressView(p: ViewProps) {
         </div>
       )}
 
+      {p.quiz && <QuizResultPanel quiz={p.quiz} onClose={() => p.onCloseQuiz?.()} />}
+
       <p className="asg-legend adm-sub">
         <span><span className="num asg-time">17:05</span> 完了した時刻</span>
+        <span><span className="num asg-score">8/10</span> クイズの正解数（全問に答えたら完了）</span>
         <span>空白　まだ</span>
         <span><span className="asg-overdue">期限切れ</span> 期限を過ぎて未完了</span>
         <span>—　出していない</span>
@@ -118,12 +136,84 @@ export function AssignmentProgressView(p: ViewProps) {
   )
 }
 
+function QuizResultPanel({ quiz, onClose }: { quiz: NonNullable<ViewProps['quiz']>; onClose: () => void }) {
+  const r = quiz.result
+  const qs = r ? hardestFirst(r.questions) : []
+  return (
+    <section className="asg-panel qz-result" aria-labelledby="qz-result-h">
+      <div className="adm-title-row">
+        <div>
+          <p className="adm-sub">{quiz.task.subject}・4択クイズ{r?.date ? `・${r.date.slice(5).replace('-', '/')} の分` : ''}</p>
+          <h2 id="qz-result-h">{quiz.task.title}　問題ごとの結果</h2>
+        </div>
+        <button type="button" className="btn btn-quiet" onClick={onClose}>閉じる</button>
+      </div>
+      {quiz.error && <p className="error" role="alert">{quiz.error}</p>}
+      {!r && !quiz.error && <p className="muted" role="status">読み込み中…</p>}
+      {r && r.finished === 0 && <p className="muted">まだ解き終えた生徒はいません。</p>}
+      {r && r.finished > 0 && (
+        <div className="qz-result-grid">
+          <table className="asg-list">
+            <caption className="adm-sub">正解した人の少ない問題から（解き終えた <span className="num">{r.finished}</span> 人）</caption>
+            <thead>
+              <tr><th scope="col">問題</th><th scope="col">正解</th><th scope="col">正解した人</th></tr>
+            </thead>
+            <tbody>
+              {qs.map((q) => (
+                <tr key={q.id}>
+                  <td>
+                    <p className="qz-body">{q.position !== null && <span className="num">問{q.position}　</span>}{plainBody(q.body)}</p>
+                    <p className="adm-sub">{q.category}・{SOURCE_LABEL[q.source]}</p>
+                  </td>
+                  <td>{q.answer}</td>
+                  <td><span className="num adm-strong">{q.correct}</span><span className="num">/{q.answered}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <table className="asg-list">
+            <caption className="adm-sub">生徒ごとのまちがえた問題</caption>
+            <thead>
+              <tr><th scope="col">生徒</th><th scope="col">正解数</th><th scope="col">まちがえた問題</th></tr>
+            </thead>
+            <tbody>
+              {r.students.map((s) => (
+                <tr key={s.id}>
+                  <th scope="row">{s.name ?? '（表示名なし）'}</th>
+                  <td><span className="num adm-strong">{s.correct}</span><span className="num">/{s.total}</span></td>
+                  <td>{s.missed.length === 0 ? '全問正解' : s.missed.map((id) => missedLabel(id, r.questions)).join('、')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export default function AssignmentProgressPage({ club }: { club: Club }) {
   const [board, setBoard] = useState<AssignmentBoard | null>(null)
   const [grade, setGrade] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [quiz, setQuiz] = useState<ViewProps['quiz']>(null)
+
+  async function openQuiz(a: Assignment) {
+    if (quiz?.task.id === a.id) {
+      setQuiz(null)
+      return
+    }
+    setQuiz({ task: a, result: null, error: null })
+    try {
+      const result = await loadQuizResult(a.id)
+      setQuiz((q) => (q?.task.id === a.id ? { task: a, result, error: null } : q))
+    } catch (e) {
+      console.error(e)
+      setQuiz((q) => (q?.task.id === a.id ? { task: a, result: null, error: '結果を読み込めませんでした。通信を確認して、もう一度お試しください。' } : q))
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -175,6 +265,9 @@ export default function AssignmentProgressPage({ club }: { club: Club }) {
       notice={notice}
       onGrade={setGrade}
       onSeen={(ids) => void onSeen(ids)}
+      quiz={quiz}
+      onOpenQuiz={(a) => void openQuiz(a)}
+      onCloseQuiz={() => setQuiz(null)}
     />
   )
 }

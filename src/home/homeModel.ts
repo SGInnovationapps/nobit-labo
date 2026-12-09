@@ -11,6 +11,8 @@ export type HomeTask = {
   rewardCoins?: number
   /** ドリルのタスクのときだけ入る。完了は、問題を解き終えたときだけ */
   drill?: { subject: string; category: string | null; total: number } | null
+  /** 講師の4択クイズの課題のときだけ入る。完了は、全問に答えたときだけ（仕様書 v1.9 11-2） */
+  quiz?: { total: number } | null
   /** 学習教室の講師の課題（仕様書 v1.9 11-2）：メモ（1,000字まで）、出した講師、「見た」講師、期限 */
   note?: string | null
   assignedBy?: string | null

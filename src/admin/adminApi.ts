@@ -14,8 +14,10 @@ import type { Cohort, Hypothesis, Intervention, OpenWeek } from './metricsModel'
 import type { FriendStatus, GapRule, StudentRow } from './studentModel'
 import { DEFAULT_GAP_RULE } from './studentModel'
 import { ASSIGNED_TASK_COINS, drillFields } from './taskModel'
-import { assignmentParams, parseBoard } from './assignmentModel'
-import type { AssignmentBoard, AssignmentDraft } from './assignmentModel'
+import { assignmentParams, parseBoard, parseQuizResult } from './assignmentModel'
+import type { AssignmentBoard, AssignmentDraft, QuizResult } from './assignmentModel'
+import { parseCategories, parseQuestions, questionParams } from './questionModel'
+import type { QuestionDraft, QuizCategory, QuizQuestion } from './questionModel'
 import type { AdminTask, Draft, Recurrence } from './taskModel'
 
 export type StaffRole = 'club_admin' | 'teacher'
@@ -918,4 +920,45 @@ export async function markAssignmentsSeen(userTaskIds: string[]): Promise<number
   const { data, error } = await supabase.rpc('mark_assignments_seen', { p_user_task_ids: userTaskIds })
   if (error) throw error
   return (data as number) ?? 0
+}
+
+// ---- 4択クイズの課題（仕様書 v1.9 11-2、画面19・18） ----
+
+/** クイズの課題の結果：問題ごとの正解数と、生徒ごとのまちがえた問題（講師・運営だけ） */
+export async function loadQuizResult(taskId: string, date: string | null = null): Promise<QuizResult> {
+  const { data, error } = await supabase.rpc('quiz_task_result', { p_task_id: taskId, p_date: date })
+  if (error) throw error
+  return parseQuizResult(data)
+}
+
+export async function loadQuizCategories(clubId: string, subject: string): Promise<QuizCategory[]> {
+  const { data, error } = await supabase.rpc('quiz_categories', { p_club_id: clubId, p_subject: subject })
+  if (error) throw error
+  return parseCategories(data)
+}
+
+export async function loadQuizQuestions(args: { clubId: string; subject: string; category: string | null; source: 'all' | 'bank' | 'club'; search: string }): Promise<QuizQuestion[]> {
+  const { data, error } = await supabase.rpc('quiz_questions', {
+    p_club_id: args.clubId, p_subject: args.subject, p_category: args.category, p_source: args.source,
+    p_search: args.search.trim() === '' ? null : args.search.trim(), p_limit: 200,
+  })
+  if (error) throw error
+  return parseQuestions(data)
+}
+
+export async function loadClubQuestionCount(clubId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('club_question_count', { p_club_id: clubId })
+  if (error) throw error
+  return Number(data ?? 0)
+}
+
+export async function saveClubQuestion(clubId: string, d: QuestionDraft): Promise<string> {
+  const { data, error } = await supabase.rpc('save_club_question', questionParams(clubId, d))
+  if (error) throw error
+  return data as string
+}
+
+export async function archiveClubQuestion(id: string): Promise<void> {
+  const { error } = await supabase.rpc('archive_club_question', { p_id: id })
+  if (error) throw error
 }

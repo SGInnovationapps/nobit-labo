@@ -65,7 +65,7 @@ GitHub Actions（`.github/workflows/ci.yml`）が、main への PR と push で�
 | 文書・スクリプト | 用途 |
 |---|---|
 | `docs/beta-setup.md` | β版の設定と確認の手順 |
-| `docs/classroom-setup.md` | 学習教室と講師の課題の反映の順番と、教室の始め方 |
+| `docs/classroom-setup.md` | 学習教室と講師の課題（完了報告・4択クイズ）の反映の順番と、教室の始め方 |
 | `docs/beta-guide.md` | 生徒・保護者・クラブ管理者への案内文 |
 | `scripts/beta-metrics.sql` | 試験運用で見る数字（SQL Editor で実行） |
 | `scripts/delete-student.sql` | 保護者の依頼で生徒の記録を削除する |

@@ -385,6 +385,44 @@ select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .asg-overdue { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
 .asg-none { color: var(--ink-soft); }
 .asg-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+
+/* 4択クイズの課題（仕様書 v1.9 11-2）：課題のフォームのクイズ欄・進捗の正解数・問題ごとの結果・問題の画面（19） */
+.asg-quiz { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.asg-quiz-count { margin: 0; }
+.asg-quiz-count .adm-sub { margin-left: 6px; }
+.asg-quiz-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.asg-quiz-list li { display: flex; align-items: center; gap: 10px; }
+.asg-quiz-n { flex: none; min-width: 2em; color: var(--ink-soft); }
+.asg-quiz-body { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asg-quiz-list .btn { width: auto; min-width: 0; }
+.asg-span-2 { grid-column: 1 / -1; margin: 0; }
+.asg-score { font-size: 17px; font-weight: 700; color: var(--ink); margin-right: 6px; }
+.asg-quiz-open { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.asg-quiz-open[aria-pressed='true'] { color: var(--mint-ink); }
+.asg-quiz-open:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.qz-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.qz-filters select, .qz-filters input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: var(--surface); color: var(--ink); }
+.qz-filters input { flex: 1 1 220px; }
+.qz-check { width: 22px; height: 22px; margin: 11px; accent-color: var(--mint-ink); }
+.qz-body { margin: 0; }
+.qz-table td:first-child { width: 44px; padding: 0; }
+.qz-footer { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: flex-end; padding-top: 14px; margin-top: 8px; border-top: 1px solid var(--line); }
+.qz-footer p { margin: 0 auto 0 0; }
+.qz-footer .btn { width: auto; min-width: 0; }
+.qz-big { font-size: 22px; }
+.qz-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.qz-choices { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.qz-choices legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
+.qz-choice { display: flex; align-items: center; gap: 10px; }
+.qz-choice input[type='radio'] { width: 22px; height: 22px; margin: 11px; accent-color: var(--mint-ink); flex: none; }
+.qz-choice input[type='text'] { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+.qz-choice input.is-correct { border: 2px solid var(--mint-ink); }
+.qz-correct-label { font-size: 13px; font-weight: 700; color: var(--mint-ink); }
+.qz-result { margin-top: 16px; }
+.qz-result h2 { margin: 0; font-size: 18px; }
+.qz-result-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.qz-result caption { text-align: left; padding-bottom: 6px; }
+@media (max-width: 960px) { .qz-result-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 960px) { .asg-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) {
   .asg-grid-2, .asg-grid-3 { grid-template-columns: 1fr; }

@@ -7,6 +7,8 @@ type Props = {
   timerDisabled: boolean
   onComplete: () => void
   onTimer: () => void
+  /** クイズの課題を始める（続きから） */
+  onQuiz?: () => void
   onClose: () => void
 }
 
@@ -18,18 +20,19 @@ function dueText(date: string): string {
 
 /**
  * 15 課題の詳細（仕様書 v1.9 11-2）：出した人・期限・見込み・ごほうびと、メモの全文。
- * 完了はホームの行と同じく1回押すだけ（完了報告）。クイズの課題は後の段階
+ * 完了報告はホームの行と同じく1回押すだけ。クイズの課題は、全問に答えたら完了（正解数は問わない）
  */
-export function TaskDetailSheet({ task, busy, timerDisabled, onComplete, onTimer, onClose }: Props) {
+export function TaskDetailSheet({ task, busy, timerDisabled, onComplete, onTimer, onQuiz, onClose }: Props) {
   return (
     <div className="sheet-backdrop">
       <div className="sheet sheet-form task-detail" role="dialog" aria-modal="true" aria-labelledby="task-detail-title">
         <button type="button" className="task-detail-back" onClick={onClose}>‹ ホーム</button>
-        <p className="task-detail-kind">{task.subject}・{task.assignedBy ? '課題' : 'タスク'}</p>
+        <p className="task-detail-kind">{task.subject}・{task.quiz ? '4択クイズ' : task.assignedBy ? '課題' : 'タスク'}</p>
         <h2 id="task-detail-title" className="sheet-title task-detail-title">{task.title}</h2>
         <dl className="task-detail-meta">
           {task.assignedBy && <div><dt>出した人</dt><dd>{task.assignedBy}</dd></div>}
           {task.dueOn && <div><dt>期限</dt><dd>{dueText(task.dueOn)}</dd></div>}
+          {task.quiz && <div><dt>問題</dt><dd><span className="num">{task.quiz.total}</span> 問</dd></div>}
           {task.estimatedMinutes != null && <div><dt>見込み</dt><dd><span className="num">{task.estimatedMinutes}</span> 分</dd></div>}
           {(task.rewardCoins ?? 0) > 0 && <div><dt>ごほうび</dt><dd><Coin amount={task.rewardCoins ?? 0} /></dd></div>}
         </dl>
@@ -45,6 +48,11 @@ export function TaskDetailSheet({ task, busy, timerDisabled, onComplete, onTimer
           <p className="sheet-note">
             完了しました{task.seenBy ? `。${task.seenBy}が見た` : ''}
           </p>
+        ) : task.quiz ? (
+          <>
+            <button type="button" className="btn btn-primary" disabled={busy || !onQuiz} onClick={onQuiz}>クイズを解く</button>
+            <p className="sheet-note">全問に答えたら完了です。途中で閉じても、続きから解けます。</p>
+          </>
         ) : (
           <>
             <button type="button" className="btn btn-primary" disabled={busy} onClick={onComplete}>{busy ? '記録中…' : '完了'}</button>

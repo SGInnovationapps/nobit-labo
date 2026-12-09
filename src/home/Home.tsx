@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CompletionSheet } from './CompletionSheet'
 import { Drill } from './Drill'
+import { QuizTask } from './QuizTask'
 import type { DrillRecorded } from './drillApi'
 import { IconChevron, IconNext, IconStar, IconTimer } from './HomeIcons'
 import { SubjectGrid } from './SubjectGrid'
@@ -87,7 +88,7 @@ export function Home({ clubId, clubName, displayName, grade, onTab, onGacha, onR
   const [weekNotice, setWeekNotice] = useState<string | null>(null)
   const [drillOpen, setDrillOpen] = useState(false)
   // ドリルのタスクから始めたとき。解き終えると、そのタスクが完了になる
-  const [drillTask, setDrillTask] = useState<{ id: string; subject: string } | null>(null)
+  const [drillTask, setDrillTask] = useState<DrillTaskRef | null>(null)
   // ドリルで記録になったときの全面のシート（02）。結果の画面を見たあとに出す
   const [drillSheet, setDrillSheet] = useState<SheetInfo | null>(null)
 
@@ -210,7 +211,7 @@ export function Home({ clubId, clubName, displayName, grade, onTab, onGacha, onR
     setDrillSheet(
       shouldShowSheet(r)
         ? {
-            label: sheetLabel(r), title: 'ドリルを記録', completedAt: r.recordedAt ?? new Date().toISOString(),
+            label: sheetLabel(r), title: drillTask?.quizTitle ?? 'ドリルを記録', completedAt: r.recordedAt ?? new Date().toISOString(),
             currentDays: r.currentDays, completedToday: r.completedToday, firstOfDay: r.firstOfDay,
             badges: r.newBadges.map((b) => b.name),
           }
@@ -404,6 +405,9 @@ export function Home({ clubId, clubName, displayName, grade, onTab, onGacha, onR
   )
 }
 
+/** ドリルのタスク・クイズの課題から開いたときの行（quizTitle があればクイズの課題） */
+export type DrillTaskRef = { id: string; subject: string; quizTitle?: string }
+
 export type HomeViewProps = {
   data: HomeData
   clubName: string | null
@@ -436,9 +440,9 @@ export type HomeViewProps = {
   grade?: number | null
   drillOpen?: boolean
   /** ドリルのタスクから開いたとき */
-  drillTask?: { id: string; subject: string } | null
+  drillTask?: DrillTaskRef | null
   onOpenDrill?: () => void
-  onDrillTask?: (task: { id: string; subject: string }) => void
+  onDrillTask?: (task: DrillTaskRef) => void
   onDrillRecorded?: (r: DrillRecorded) => void
   onCloseDrill?: () => void
   /** 連続記録が途切れたあとの最初の起動（ホームの再開の状態） */
@@ -518,6 +522,16 @@ export function HomeView(p: HomeViewProps) {
     writeRecordsOpen(data.today, next)
   }
 
+  if (p.drillOpen && p.drillTask?.quizTitle) {
+    return (
+      <QuizTask
+        userTask={{ id: p.drillTask.id, subject: p.drillTask.subject, title: p.drillTask.quizTitle }}
+        onRecorded={(r) => p.onDrillRecorded?.(r)}
+        onClose={() => p.onCloseDrill?.()}
+      />
+    )
+  }
+
   if (p.drillOpen) {
     return (
       <Drill
@@ -557,7 +571,11 @@ export function HomeView(p: HomeViewProps) {
             <span className="task-time num">{timeLabel(t.completedAt)}</span>
           ) : (
             <div className="task-actions">
-              {t.drill ? (
+              {t.quiz ? (
+                <button type="button" className="task-btn" disabled={pending !== null || !p.onDrillTask} onClick={() => p.onDrillTask?.({ id: t.id, subject: t.subject, quizTitle: t.title })}>
+                  クイズ<span className="num task-btn-num">{t.quiz.total}</span>問
+                </button>
+              ) : t.drill ? (
                 <button type="button" className="task-btn" disabled={pending !== null || !p.onDrillTask} onClick={() => p.onDrillTask?.({ id: t.id, subject: t.drill!.subject })}>
                   ドリル<span className="num task-btn-num">{t.drill.total}</span>問
                 </button>
@@ -807,6 +825,7 @@ export function HomeView(p: HomeViewProps) {
           timerDisabled={timerRunning || !!p.timerBusy}
           onComplete={() => { setDetailId(null); p.onComplete(detailTask.id, detailTask.title) }}
           onTimer={() => { setDetailId(null); p.onTaskTimer({ id: detailTask.id, subject: detailTask.subject, title: detailTask.title }) }}
+          onQuiz={p.onDrillTask ? () => { setDetailId(null); p.onDrillTask?.({ id: detailTask.id, subject: detailTask.subject, quizTitle: detailTask.title }) } : undefined}
           onClose={() => setDetailId(null)}
         />
       )}

@@ -19,6 +19,8 @@ type Props = {
   onAnswer: (choice: string) => void
   onNext: () => void
   onQuit: () => void
+  /** 「やめる」の文言（クイズの課題は、閉じても続きから解けるので「あとで続ける」） */
+  quitLabel?: string
 }
 
 /**
@@ -41,7 +43,7 @@ export function DrillPlay(p: Props) {
         <p className="drill-where">
           {p.subject}　<span className="drill-mode">{modeLabel(p.mode, p.category ?? p.question.category)}</span>
         </p>
-        <button type="button" className="pick-close" disabled={p.busy} onClick={p.onQuit}>やめる</button>
+        <button type="button" className="pick-close" disabled={p.busy} onClick={p.onQuit}>{p.quitLabel ?? 'やめる'}</button>
       </header>
 
       <p className="drill-progress" role="status">
