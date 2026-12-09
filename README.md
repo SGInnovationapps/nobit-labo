@@ -11,7 +11,7 @@
 | 生徒のミニアプリ | `src/`（`/`） | React + TypeScript + Vite。LIFF で LINE ログイン |
 | 管理画面 | `src/admin/`（`/admin`） | 運営とクラブ管理者。メールリンクでログイン。生徒のミニアプリには読み込まない |
 | DB | `supabase/migrations/` | Supabase（PostgreSQL）。RLS でクラブごとに分け、報酬はサーバー側の関数で処理する |
-| Edge Function | `supabase/functions/` | `line-login`（LINE の ID トークン → セッション）、`line-webhook`（公式LINE の友だち状態）、`club-admin`（クラブ管理者の追加・解除）、`weekly-digest`（管理者への週1メール）、`line-push`（公式LINE から再開の声かけを送る） |
+| Edge Function | `supabase/functions/` | `line-login`（LINE の ID トークン → セッション）、`line-webhook`（公式LINE の友だち状態）、`club-admin`（クラブ管理者・教室の講師の追加・解除）、`weekly-digest`（管理者への週1メール）、`line-push`（公式LINE から再開の声かけを送る） |
 | 公開 | `wrangler.toml` | Cloudflare Workers の静的アセット。main への push でビルドして公開。`public/_headers` でキャッシュ |
 | 画面の確認用 | `harness/` | 画面の部品をダミーのデータで出す（`npx vite` → `/harness/admin.html#alertlist` など） |
 
@@ -65,6 +65,7 @@ GitHub Actions（`.github/workflows/ci.yml`）が、main への PR と push で�
 | 文書・スクリプト | 用途 |
 |---|---|
 | `docs/beta-setup.md` | β版の設定と確認の手順 |
+| `docs/classroom-setup.md` | 学習教室と講師の課題の反映の順番と、教室の始め方 |
 | `docs/beta-guide.md` | 生徒・保護者・クラブ管理者への案内文 |
 | `scripts/beta-metrics.sql` | 試験運用で見る数字（SQL Editor で実行） |
 | `scripts/delete-student.sql` | 保護者の依頼で生徒の記録を削除する |

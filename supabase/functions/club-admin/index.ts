@@ -1,9 +1,9 @@
-// クラブ管理者の追加・解除・一覧（Edge Function。運営だけが呼べる）
+// クラブ管理者・教室の講師の追加・解除・一覧（Edge Function。運営だけが呼べる）
 //
 // 必要なシークレット：ALLOWED_ORIGINS（呼び出しを許すオリジン。line-login と同じ値）
 // SUPABASE_URL と SUPABASE_SERVICE_ROLE_KEY は Supabase が自動で渡す。
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { type Admin, type Deps, handle } from "./handler.ts";
+import { type Admin, type Deps, handle, type MemberRole } from "./handler.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -43,35 +43,41 @@ const deps: Deps = {
     if (error) throw error;
   },
 
-  async liveClub(userId) {
-    const { data, error } = await db.from("club_members").select("club_id").eq("user_id", userId).in("status", ["pending", "approved"]).maybeSingle();
+  async liveMemberships(userId) {
+    const { data, error } = await db.from("club_members").select("club_id, member_role").eq("user_id", userId).in("status", ["pending", "approved"]);
     if (error) throw error;
-    return data?.club_id ?? null;
+    return (data ?? []).map((r) => ({ clubId: r.club_id as string, memberRole: r.member_role as string }));
   },
 
-  async addMember(clubId, userId, operatorId) {
+  async orgTypeOf(clubId) {
+    const { data, error } = await db.from("clubs").select("org_type").eq("id", clubId).maybeSingle();
+    if (error) throw error;
+    return (data?.org_type as string | undefined) ?? null;
+  },
+
+  async addMember(clubId, userId, operatorId, memberRole) {
     const { error } = await db.from("club_members").insert({
-      club_id: clubId, user_id: userId, member_role: "club_admin", status: "approved", reviewed_by: operatorId, reviewed_at: new Date().toISOString(),
+      club_id: clubId, user_id: userId, member_role: memberRole, status: "approved", reviewed_by: operatorId, reviewed_at: new Date().toISOString(),
     });
     if (error) throw error;
   },
 
-  async leaveMember(clubId, userId) {
+  async leaveMember(clubId, userId, memberRole) {
     const { data, error } = await db.from("club_members").update({ status: "left" })
-      .eq("club_id", clubId).eq("user_id", userId).eq("member_role", "club_admin").eq("status", "approved").select("id");
+      .eq("club_id", clubId).eq("user_id", userId).eq("member_role", memberRole).eq("status", "approved").select("id");
     if (error) throw error;
     return (data ?? []).length > 0;
   },
 
   async listAdmins(clubId): Promise<Admin[]> {
-    const { data, error } = await db.from("club_members").select("user_id, users(display_name)")
-      .eq("club_id", clubId).eq("member_role", "club_admin").eq("status", "approved").order("created_at");
+    const { data, error } = await db.from("club_members").select("user_id, member_role, users(display_name)")
+      .eq("club_id", clubId).in("member_role", ["club_admin", "teacher"]).eq("status", "approved").order("created_at");
     if (error) throw error;
     const out: Admin[] = [];
     for (const r of data ?? []) {
       const u = await db.auth.admin.getUserById(r.user_id);
       const rel = Array.isArray(r.users) ? r.users[0] : r.users;
-      out.push({ userId: r.user_id, email: u.data.user?.email ?? "", displayName: rel?.display_name ?? null });
+      out.push({ userId: r.user_id, email: u.data.user?.email ?? "", displayName: rel?.display_name ?? null, memberRole: r.member_role as MemberRole });
     }
     return out;
   },

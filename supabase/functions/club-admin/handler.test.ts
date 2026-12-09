@@ -6,7 +6,8 @@ const CLUB = "11111111-1111-1111-1111-111111111111";
 const UID = "22222222-2222-2222-2222-222222222222";
 const ORIGIN = { Origin: "https://nobit.test" };
 const calls: string[] = [];
-let live: string | null = null;
+let live: Array<{ clubId: string; memberRole: string }> = [];
+let orgType: string | null = "club";
 let existingRole: string | null = null;
 const admins: Admin[] = [{ userId: UID, email: "a@example.test", displayName: "［管理者名］" }];
 
@@ -15,8 +16,9 @@ const base = (over: Partial<Deps> = {}): Deps => ({
   authenticate: async (t) => (t === "op" ? { userId: "op1", role: "operator" } : t === "ca" ? { userId: "ca1", role: "club_admin" } : null),
   ensureUser: async (e) => { calls.push("ensure:" + e); return { userId: UID, role: existingRole }; },
   upsertAdmin: async (_u, n) => { calls.push("upsert:" + n); },
-  liveClub: async () => live,
-  addMember: async (c, u, o) => { calls.push(`add:${c}:${u}:${o}`); },
+  liveMemberships: async () => live,
+  orgTypeOf: async () => orgType,
+  addMember: async (c, u, o, m) => { calls.push(`add:${c}:${u}:${o}:${m}`); },
   leaveMember: async () => true,
   listAdmins: async () => admins,
   log: () => {},
@@ -48,17 +50,28 @@ assert.deepEqual(await status(await handle(post({ action: "zzz", clubId: CLUB })
 // 追加
 r = await handle(post({ action: "add", clubId: CLUB, email: " A@Example.test ", displayName: " ［管理者名］ " }), base());
 assert.equal(r.status, 200);
-assert.deepEqual(calls, ["ensure:a@example.test", "upsert:［管理者名］", `add:${CLUB}:${UID}:op1`]);
+assert.deepEqual(calls, ["ensure:a@example.test", "upsert:［管理者名］", `add:${CLUB}:${UID}:op1:club_admin`]);
 calls.length = 0;
 
 // 生徒・運営のアドレスは書き換えない／すでに管理者／別のクラブに所属中
 existingRole = "student";
 assert.deepEqual(await status(await handle(post({ action: "add", clubId: CLUB, email: "a@example.test" }), base())), [409, "not_allowed"]);
-existingRole = "club_admin"; live = CLUB;
+existingRole = "club_admin"; live = [{ clubId: CLUB, memberRole: "club_admin" }];
 assert.deepEqual(await status(await handle(post({ action: "add", clubId: CLUB, email: "a@example.test" }), base())), [409, "already_admin"]);
-live = "99999999-9999-9999-9999-999999999999";
+live = [{ clubId: "99999999-9999-9999-9999-999999999999", memberRole: "club_admin" }];
 assert.deepEqual(await status(await handle(post({ action: "add", clubId: CLUB, email: "a@example.test" }), base())), [409, "other_club"]);
 assert.deepEqual(calls.filter((c) => c.startsWith("add:") || c.startsWith("upsert:")), []);
+
+// 講師（学習教室だけ）。同じ教室の管理者は講師を兼ねられる
+assert.deepEqual(await status(await handle(post({ action: "add", clubId: CLUB, email: "a@example.test", memberRole: "teacher" }), base())), [409, "teacher_needs_classroom"]);
+orgType = "classroom"; live = [{ clubId: CLUB, memberRole: "club_admin" }]; calls.length = 0;
+assert.equal((await handle(post({ action: "add", clubId: CLUB, email: "a@example.test", memberRole: "teacher" }), base())).status, 200);
+assert.deepEqual(calls.filter((c) => c.startsWith("add:")), [`add:${CLUB}:${UID}:op1:teacher`]);
+live = [{ clubId: CLUB, memberRole: "teacher" }];
+assert.deepEqual(await status(await handle(post({ action: "add", clubId: CLUB, email: "a@example.test", memberRole: "teacher" }), base())), [409, "already_admin"]);
+let leftAs = "";
+assert.equal((await handle(post({ action: "remove", clubId: CLUB, userId: UID, memberRole: "teacher" }), base({ leaveMember: async (_c, _u, m) => { leftAs = m; return true; } }))).status, 200);
+assert.equal(leftAs, "teacher");
 
 // 解除
 assert.equal((await handle(post({ action: "remove", clubId: CLUB, userId: UID }), base())).status, 200);

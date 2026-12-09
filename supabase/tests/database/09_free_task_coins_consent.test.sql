@@ -8,7 +8,7 @@ insert into public.clubs (id, name, allow_free_tasks) values ('11111111-1111-111
 insert into public.club_members (club_id, user_id, member_role, status) values
   ('11111111-1111-1111-1111-1111111111d1', '00000000-0000-0000-0000-0000000000d1', 'student', 'approved');
 
-select is((select max(version) from public.consent_scope_versions), 3, '閲覧範囲の最新の版は 3');
+select is((select max(version) from public.consent_scope_versions where org_type = 'club'), 3, '体操クラブの閲覧範囲の最新の版は 3');
 select ok((select summary from public.consent_scope_versions where version = 3) like '%ACE LABO%', '版 3 の要約に運営（ACE LABO）が入る');
 select ok((select summary from public.consent_scope_versions where version = 3) like '%受け取らない設定%', '版 3 の要約に連絡を止められることが入る');
 select ok((select summary from public.consent_scope_versions where version = 2) like '%教科タグ・タイマー%', '版 2 の要約に教科タグ・タイマーが入る');

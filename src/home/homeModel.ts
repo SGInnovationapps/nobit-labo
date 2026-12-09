@@ -11,6 +11,22 @@ export type HomeTask = {
   rewardCoins?: number
   /** ドリルのタスクのときだけ入る。完了は、問題を解き終えたときだけ */
   drill?: { subject: string; category: string | null; total: number } | null
+  /** 学習教室の講師の課題（仕様書 v1.9 11-2）：メモ（1,000字まで）、出した講師、「見た」講師、期限 */
+  note?: string | null
+  assignedBy?: string | null
+  seenBy?: string | null
+  dueOn?: string | null
+}
+
+/** 課題のメモの1行目（ホームの課題の行に出す分）。空なら null */
+export function noteFirstLine(note: string | null | undefined): string | null {
+  if (!note) return null
+  return note.split('\n').map((l) => l.trim()).find((l) => l !== '') ?? null
+}
+
+/** 課題の詳細（画面15）を開けるか：講師の課題か、メモのある配信タスク */
+export function hasTaskDetail(t: HomeTask): boolean {
+  return !t.isFree && !t.drill && (!!t.assignedBy || !!t.note)
 }
 
 export type BandCell =
@@ -460,7 +476,7 @@ export function stateCheer(state: HomeState, todayCount: number): string | null 
   }
 }
 
-export type TodayRecord = { key: string; at: string; name: string; kind: 'タスク' | '教科' | 'タイマー'; minutes: number | null }
+export type TodayRecord = { key: string; at: string; name: string; kind: 'タスク' | '教科' | 'タイマー'; minutes: number | null; seenBy?: string | null }
 
 export type TimerRecord = { id: string; subject: string; content: string | null; endedAt: string; seconds: number; taskLinked: boolean }
 
@@ -474,7 +490,7 @@ export function todayRecords(input: {
   timers: ReadonlyArray<TimerRecord>
 }): TodayRecord[] {
   const out: TodayRecord[] = []
-  for (const t of input.tasks) if (t.completedAt) out.push({ key: `t:${t.id}`, at: t.completedAt, name: t.title, kind: 'タスク', minutes: null })
+  for (const t of input.tasks) if (t.completedAt) out.push({ key: `t:${t.id}`, at: t.completedAt, name: t.title, kind: 'タスク', minutes: null, seenBy: t.seenBy ?? null })
   for (const g of input.tags) out.push({ key: `g:${g.id}`, at: g.recordedAt, name: g.subject, kind: '教科', minutes: null })
   for (const m of input.timers) {
     if (m.taskLinked) continue

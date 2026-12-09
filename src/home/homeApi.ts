@@ -69,7 +69,11 @@ type TaskDetail = {
   drill_subject: string | null
   drill_category: string | null
   drill_total: number | null
+  note?: string | null
+  due_on?: string | null
 }
+
+type AssignmentInfoRow = { user_task_id: string; note: string | null; assigned_by: string | null; seen_by: string | null }
 
 type TaskRow = {
   id: string
@@ -89,10 +93,10 @@ export async function loadHome(clubId: string): Promise<HomeData> {
   const monthStart = `${today.slice(0, 7)}-01`
   const activityFrom = monthStart < addDays(today, -29) ? monthStart : addDays(today, -29)
 
-  const [tasksRes, streakRes, activityRes, clubRes, supportRes, coinRes, timerRes, eventRes, badgeRes, tagRes, timerDoneRes, ticketRes, usesRes, daysRes, gachaRes, weekRes] = await Promise.all([
+  const [tasksRes, streakRes, activityRes, clubRes, supportRes, coinRes, timerRes, eventRes, badgeRes, tagRes, timerDoneRes, ticketRes, usesRes, daysRes, gachaRes, weekRes, infoRes] = await Promise.all([
     supabase
       .from('user_tasks')
-      .select('id, completed_at, tasks(title, subject, estimated_minutes, kind, reward_coins, drill_subject, drill_category, drill_total)')
+      .select('id, completed_at, tasks(*)')
       .eq('task_date', today)
       .order('created_at', { ascending: true }),
     supabase.from('streak_status').select('current_days, longest_days, last_achieved_date, resume_seen_for').maybeSingle(),
@@ -115,6 +119,8 @@ export async function loadHome(clubId: string): Promise<HomeData> {
     // 週の目標のごほうびで引いた分は、その日の無料ガチャに数えない
     supabase.from('gacha_draws').select('id').eq('drawn_on', today).eq('is_extra', false).is('reward_week', null).limit(1),
     supabase.rpc('my_week'),
+    // 講師の課題の出した人・メモ・「見た」（v1.9。まだない DB でも、ホームは出す）
+    supabase.rpc('my_assignment_info'),
   ])
   if (eventRes.error) throw eventRes.error
   if (tasksRes.error) throw tasksRes.error
@@ -124,9 +130,12 @@ export async function loadHome(clubId: string): Promise<HomeData> {
   if (timerRes.error) throw timerRes.error
   if (tagRes.error) throw tagRes.error
 
+  const info = new Map<string, AssignmentInfoRow>()
+  if (!infoRes.error) for (const i of (infoRes.data ?? []) as AssignmentInfoRow[]) info.set(i.user_task_id, i)
   const tasks: HomeTask[] = ((tasksRes.data ?? []) as unknown as TaskRow[]).flatMap((r) => {
     const t = Array.isArray(r.tasks) ? r.tasks[0] : r.tasks
     if (!t) return []
+    const extra = info.get(r.id)
     return [{
       id: r.id,
       title: t.title,
@@ -138,6 +147,10 @@ export async function loadHome(clubId: string): Promise<HomeData> {
       drill: t.drill_subject
         ? { subject: t.drill_subject, category: t.drill_category, total: t.drill_total ?? 10 }
         : null,
+      note: extra?.note ?? t.note ?? null,
+      assignedBy: extra?.assigned_by ?? null,
+      seenBy: extra?.seen_by ?? null,
+      dueOn: t.due_on ?? null,
     }]
   })
 

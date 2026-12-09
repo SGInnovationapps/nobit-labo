@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
-import { loadClubs, loadMe } from './adminApi'
+import { loadClubs, loadMe, orgWord } from './adminApi'
 import type { Club, Me } from './adminApi'
 import Approvals from './Approvals'
+import AssignmentProgress from './AssignmentProgress'
+import Assignments from './Assignments'
 import AlertList from './AlertList'
 import AlertSettings from './AlertSettings'
 import ClubEvents from './ClubEvents'
@@ -16,7 +18,7 @@ import Students from './Students'
 import Tasks from './Tasks'
 import './admin.css'
 
-type Tab = 'students' | 'approvals' | 'events' | 'missions' | 'alerts' | 'tasks' | 'clubs' | 'metrics'
+type Tab = 'students' | 'approvals' | 'events' | 'assignments' | 'progress' | 'missions' | 'alerts' | 'tasks' | 'clubs' | 'metrics'
 type Ready = { me: Me; clubs: Club[] }
 
 function useSession(): Session | null | undefined {
@@ -84,14 +86,31 @@ function Signed({ userId }: { userId: string }) {
 
   const isOperator = me.role === 'operator'
   const club = clubs.find((c) => c.id === clubId) ?? null
-  const activeTab: Tab = isOperator || tab === 'students' || tab === 'approvals' || tab === 'events' ? tab : 'students'
+  // 組織の中の役割（仕様書 v1.9 11-1）。1つの教室で管理者と講師を兼ねられる
+  const roles = (club && me.staffRoles?.[club.id]) || []
+  const isAdminHere = roles.includes('club_admin')
+  const isClassroom = club?.orgType === 'classroom'
+  const isTeacherHere = roles.includes('teacher') && isClassroom
+  // 課題を出す・進捗を見るのは、教室の講師と運営（教室の管理者はしない）
+  const canAssign = isClassroom && (isOperator || isTeacherHere)
+  // 所属の承認・日程は、運営と管理者（講師はしない）
+  const canManage = isOperator || isAdminHere
+  const allowed = (t: Tab): boolean => {
+    if (t === 'students') return true
+    if (t === 'approvals' || t === 'events') return canManage
+    if (t === 'assignments' || t === 'progress') return canAssign
+    return isOperator
+  }
+  const activeTab: Tab = allowed(tab) ? tab : 'students'
+  const word = orgWord(club)
+  const roleLabel = isOperator ? '運営' : [isAdminHere ? `${word}管理者` : null, isTeacherHere ? '講師' : null].filter(Boolean).join('・') || 'クラブ管理者'
 
   return (
     <div className="adm-shell">
       <header className="adm-header">
         <div className="brand">NOBIT! 管理</div>
         <div className="adm-user">
-          <span>{me.displayName ?? ''}（{isOperator ? '運営' : 'クラブ管理者'}）</span>
+          <span>{me.displayName ?? ''}（{roleLabel}）</span>
           <button type="button" className="btn btn-quiet adm-logout" onClick={logout}>ログアウト</button>
         </div>
       </header>
@@ -101,12 +120,26 @@ function Signed({ userId }: { userId: string }) {
           <button type="button" className="adm-tab" aria-current={activeTab === 'students' ? 'page' : undefined} onClick={() => { setStudentId(null); setTab('students') }}>
             生徒一覧
           </button>
-          <button type="button" className="adm-tab" aria-current={activeTab === 'approvals' ? 'page' : undefined} onClick={() => setTab('approvals')}>
-            所属の承認
-          </button>
-          <button type="button" className="adm-tab" aria-current={activeTab === 'events' ? 'page' : undefined} onClick={() => setTab('events')}>
-            大会日程
-          </button>
+          {canAssign && (
+            <button type="button" className="adm-tab" aria-current={activeTab === 'assignments' ? 'page' : undefined} onClick={() => setTab('assignments')}>
+              課題
+            </button>
+          )}
+          {canAssign && (
+            <button type="button" className="adm-tab" aria-current={activeTab === 'progress' ? 'page' : undefined} onClick={() => setTab('progress')}>
+              課題の進捗
+            </button>
+          )}
+          {canManage && (
+            <button type="button" className="adm-tab" aria-current={activeTab === 'approvals' ? 'page' : undefined} onClick={() => setTab('approvals')}>
+              所属の承認
+            </button>
+          )}
+          {canManage && (
+            <button type="button" className="adm-tab" aria-current={activeTab === 'events' ? 'page' : undefined} onClick={() => setTab('events')}>
+              {isClassroom ? '休みの日程' : '大会日程'}
+            </button>
+          )}
           {isOperator && (
             <button type="button" className="adm-tab" aria-current={activeTab === 'tasks' ? 'page' : undefined} onClick={() => setTab('tasks')}>
               タスク管理
@@ -137,10 +170,10 @@ function Signed({ userId }: { userId: string }) {
         <main className="adm-main">
           {clubs.length > 0 && (
             <div className="field adm-club-picker">
-              <label htmlFor="club-picker">クラブ</label>
+              <label htmlFor="club-picker">{isOperator ? 'クラブ・教室' : word}</label>
               <select id="club-picker" value={clubId ?? ''} onChange={(e) => { setClubId(e.target.value); setStudentId(null) }}>
                 {clubs.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
+                  <option key={c.id} value={c.id}>{c.name}{isOperator && c.orgType === 'classroom' ? '（教室）' : ''}</option>
                 ))}
               </select>
             </div>
@@ -149,16 +182,22 @@ function Signed({ userId }: { userId: string }) {
           {activeTab === 'students' &&
             (club ? (
               studentId ? (
-                <StudentDetailPage clubId={club.id} studentId={studentId} myId={me.userId} canComment={me.role === 'club_admin'} isOperator={isOperator} onBack={() => setStudentId(null)} />
+                <StudentDetailPage clubId={club.id} studentId={studentId} myId={me.userId} canComment={isAdminHere} isOperator={isOperator} onBack={() => setStudentId(null)} />
               ) : (
                 <>
                   {isOperator && <AlertList key={club.id} clubId={club.id} />}
-                  <Students clubId={club.id} canSeen={me.role === 'club_admin'} onOpen={(st) => setStudentId(st.userId)} />
+                  <Students clubId={club.id} canSeen={isAdminHere} onOpen={(st) => setStudentId(st.userId)} />
                 </>
               )
             ) : (
               <p className="lead">{isOperator ? 'クラブがまだありません。「クラブ設定」から追加してください。' : '担当しているクラブがありません。運営に連絡してください。'}</p>
             ))}
+
+          {activeTab === 'assignments' && club && (
+            <Assignments key={club.id} club={club} isOperator={isOperator} onOpenProgress={() => setTab('progress')} />
+          )}
+
+          {activeTab === 'progress' && club && <AssignmentProgress key={club.id} club={club} />}
 
           {activeTab === 'approvals' &&
             (club ? (

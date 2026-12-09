@@ -708,3 +708,20 @@ p { margin: 0; }
   .gacha-result .gacha-card, .gacha-nobit-result { animation: none; }
   .coin-pop { opacity: 1; }
 }
+
+/* 学習教室の講師の課題（仕様書 v1.9 11-2）：ホームの行のメモの1行目・「見た」、15 課題の詳細 */
+.task-open { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; color: var(--ink); font: inherit; font-weight: 700; }
+.task-open:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+.task-note { display: block; font-weight: 400; font-size: 13px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-seen { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--ink-soft); }
+.task-detail { text-align: left; }
+.task-detail-back { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; }
+.task-detail-kind { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.task-detail-title { font-size: 24px; margin-top: 4px; }
+.task-detail-meta { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.task-detail-meta div { display: contents; }
+.task-detail-meta dt { color: var(--ink-soft); font-size: 14px; }
+.task-detail-meta dd { margin: 0; font-weight: 700; }
+.task-detail-note h3 { margin: 0 0 8px; font-size: 16px; }
+.task-detail-note p { margin: 0 0 8px; line-height: 1.9; overflow-wrap: anywhere; }
+.task-detail .btn + .btn { margin-top: 10px; }
