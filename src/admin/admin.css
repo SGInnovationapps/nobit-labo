@@ -330,3 +330,72 @@ select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .metric-check { display: flex; align-items: center; gap: 8px; min-height: 48px; flex: 1 1 280px; }
 .metric-check input { width: 22px; height: 22px; }
 .metric-after { margin-left: 12px; }
+
+/* 学習教室の講師：課題（11）・課題の進捗（18）。仕様書 v1.9 11-2 */
+.seg { display: inline-flex; flex-wrap: wrap; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; padding: 0; margin: 0; background: var(--surface); }
+.seg legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.seg-btn { min-height: 44px; padding: 6px 16px; border: 0; background: none; font-weight: 700; cursor: pointer; color: var(--ink); }
+.seg-btn[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.seg-btn:disabled { color: var(--disabled-ink); cursor: not-allowed; }
+.seg-btn:focus-visible { outline: 3px solid var(--mint); outline-offset: -3px; }
+.seg-wide { display: flex; width: 100%; }
+/* 表が広いので、課題の画面だけ本文の幅を広げる */
+.adm-main:has(.asg-layout, .asg-table-wrap) { max-width: 1280px; }
+.asg-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.asg-panel { padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.asg-list { width: 100%; border-collapse: collapse; font-size: 14px; }
+.asg-list th { text-align: left; color: var(--ink-soft); font-weight: 700; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.asg-list td { padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.asg-list .adm-name { font-size: 15px; }
+.asg-actions { white-space: nowrap; text-align: right; }
+.asg-actions .btn { width: auto; min-width: 0; }
+.asg-actions .adm-confirm { white-space: normal; max-width: 220px; }
+.asg-more { width: auto; margin-top: 8px; }
+.asg-form h2 { margin: 0; }
+.asg-form textarea, .asg-form select {
+  width: 100%; min-height: 52px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 12px; background: var(--surface); font: inherit;
+}
+.asg-grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+.asg-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.asg-count { text-align: right; margin: 4px 0 0; font-size: 13px; }
+.asg-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.asg-chips .choice-face { min-height: 44px; padding: 6px 14px; }
+.asg-chip { min-height: 44px; padding: 6px 14px; border: 0; border-radius: 999px; background: var(--mint-tint); color: var(--mint-ink); font-weight: 700; cursor: pointer; }
+.asg-chip-add { background: none; border: 1px dashed var(--ink-soft); color: var(--ink); }
+.asg-pick { list-style: none; margin: 0; padding: 0; width: 100%; max-height: 240px; overflow-y: auto; border-top: 1px solid var(--line); }
+.asg-pick .btn { width: 100%; text-align: left; text-decoration: none; min-height: 44px; }
+.asg-submit { display: flex; gap: 12px; align-items: flex-end; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--line); }
+.asg-submit .btn { width: auto; min-width: 140px; }
+.asg-progress-tools { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.asg-progress-tools .btn { min-width: 0; }
+.asg-table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.asg-table { border-collapse: collapse; min-width: 100%; font-size: 14px; }
+.asg-table th, .asg-table td { padding: 6px 12px; text-align: left; border-top: 1px solid var(--line); white-space: nowrap; }
+.asg-table thead th { border-top: 0; border-bottom: 2px solid var(--line); vertical-align: bottom; font-weight: 700; }
+.asg-table thead th > span { display: block; }
+.asg-th-title { font-size: 15px; }
+.asg-th-count { font-size: 14px; }
+.asg-table tbody th { font-weight: 700; position: sticky; left: 0; background: var(--surface); }
+.asg-th-student { position: sticky; left: 0; background: var(--surface); }
+.asg-time { font-size: 17px; font-weight: 700; color: var(--mint-ink); margin-right: 6px; }
+.asg-seen { font-size: 13px; color: var(--ink-soft); }
+.asg-seen-btn { min-height: 44px; min-width: 44px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.asg-seen-btn:hover { background: var(--mint-tint); }
+.asg-seen-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.asg-overdue { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+.asg-none { color: var(--ink-soft); }
+.asg-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+@media (max-width: 960px) { .asg-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) {
+  .asg-grid-2, .asg-grid-3 { grid-template-columns: 1fr; }
+  .asg-submit { flex-direction: column; align-items: stretch; }
+  .asg-submit .btn { width: 100%; }
+  /* 課題の一覧は、スマホでは1件ずつ縦に並べる */
+  .asg-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .asg-list, .asg-list tbody, .asg-list tr, .asg-list td { display: block; }
+  .asg-list tr { padding: 10px 0; border-top: 1px solid var(--line); }
+  .asg-list td { border-top: 0; padding: 2px 0; }
+  .asg-list td:nth-child(2), .asg-list td:nth-child(3), .asg-list td:nth-child(4) { display: inline-block; margin-right: 14px; }
+  .asg-list td br { display: none; }
+  .asg-actions { text-align: left; }
+}

@@ -21,7 +21,7 @@ insert into public.club_members (id, club_id, user_id, member_role, status) valu
   ('44444444-4444-4444-4444-4444444444a5', '11111111-1111-1111-1111-1111111111a1', '00000000-0000-0000-0000-0000000000a5', 'student', 'approved');
 -- a1・a2 は同意済み、a3 は同意なし
 insert into public.parental_consents (student_id, club_id, scope_version)
-select s, '11111111-1111-1111-1111-1111111111a1', (select max(version) from public.consent_scope_versions)
+select s, '11111111-1111-1111-1111-1111111111a1', (select max(version) from public.consent_scope_versions where org_type = 'club')
 from (values ('00000000-0000-0000-0000-0000000000a1'::uuid), ('00000000-0000-0000-0000-0000000000a2'::uuid)) v(s);
 
 -- 承認待ちの生徒が記録できる

@@ -1,6 +1,8 @@
 import { supabase } from '../lib/supabase'
+import { latestScopeFor } from '../lib/consentScope'
+import type { ScopeRow } from '../lib/consentScope'
 import type { ClientErrorItem } from './clientErrorsModel'
-import type { ClubAdmin } from './clubAdminsModel'
+import type { ClubAdmin, MemberRole } from './clubAdminsModel'
 import { generateInviteCode } from './applicants'
 import type { Applicant } from './applicants'
 import { addDays, jstDate } from '../home/homeModel'
@@ -12,32 +14,56 @@ import type { Cohort, Hypothesis, Intervention, OpenWeek } from './metricsModel'
 import type { FriendStatus, GapRule, StudentRow } from './studentModel'
 import { DEFAULT_GAP_RULE } from './studentModel'
 import { ASSIGNED_TASK_COINS, drillFields } from './taskModel'
+import { assignmentParams, parseBoard } from './assignmentModel'
+import type { AssignmentBoard, AssignmentDraft } from './assignmentModel'
 import type { AdminTask, Draft, Recurrence } from './taskModel'
+
+export type StaffRole = 'club_admin' | 'teacher'
 
 export type Me = {
   userId: string
   role: 'operator' | 'club_admin' | 'student'
   displayName: string | null
+  /** 組織ごとの役割（管理者・講師。1つの組織で兼ねられる）。運営は空 */
+  staffRoles?: Record<string, StaffRole[]>
 }
+
+/** 組織の種類（仕様書 v1.9 11-1）。club = 体操クラブ、classroom = 学習教室 */
+export type OrgType = 'club' | 'classroom'
 
 export type Club = {
   id: string
   name: string
   inviteCode: string
   allowFreeTasks: boolean
+  orgType?: OrgType
 }
 
-type ClubRow = { id: string; name: string; invite_code: string; allow_free_tasks: boolean }
-const CLUB_COLUMNS = 'id, name, invite_code, allow_free_tasks'
-const toClub = (r: ClubRow): Club => ({ id: r.id, name: r.name, inviteCode: r.invite_code, allowFreeTasks: r.allow_free_tasks })
+type ClubRow = { id: string; name: string; invite_code: string; allow_free_tasks: boolean; org_type?: string | null }
+// org_type は v1.9 のマイグレーションで足した列。'*' で読み、まだない DB でも画面を出す
+const CLUB_COLUMNS = '*'
+const toClub = (r: ClubRow): Club => ({
+  id: r.id, name: r.name, inviteCode: r.invite_code, allowFreeTasks: r.allow_free_tasks, orgType: r.org_type === 'classroom' ? 'classroom' : 'club',
+})
+
+/** 画面の呼び名：体操クラブは「クラブ」、学習教室は「教室」 */
+export function orgWord(club: Pick<Club, 'orgType'> | null | undefined): string {
+  return club?.orgType === 'classroom' ? '教室' : 'クラブ'
+}
 
 export async function loadMe(): Promise<Me> {
   const { data: auth, error: authError } = await supabase.auth.getUser()
   if (authError || !auth.user) throw new Error('ログイン情報を確認できませんでした')
-  const { data, error } = await supabase.from('users').select('role, display_name').eq('id', auth.user.id).maybeSingle()
-  if (error) throw error
+  const [userRes, memberRes] = await Promise.all([
+    supabase.from('users').select('role, display_name').eq('id', auth.user.id).maybeSingle(),
+    supabase.from('club_members').select('club_id, member_role').eq('user_id', auth.user.id).eq('status', 'approved').in('member_role', ['club_admin', 'teacher']),
+  ])
+  if (userRes.error) throw userRes.error
+  if (memberRes.error) throw memberRes.error
+  const staffRoles: Record<string, StaffRole[]> = {}
+  for (const m of memberRes.data ?? []) (staffRoles[m.club_id as string] ??= []).push(m.member_role as StaffRole)
   // users に行がないメールアドレスは、管理画面の権限がない
-  return { userId: auth.user.id, role: (data?.role as Me['role']) ?? 'student', displayName: data?.display_name ?? null }
+  return { userId: auth.user.id, role: (userRes.data?.role as Me['role']) ?? 'student', displayName: userRes.data?.display_name ?? null, staffRoles }
 }
 
 /** RLS により、運営は全クラブ、クラブ管理者は自分のクラブだけが返る */
@@ -57,7 +83,7 @@ type ApplicantRow = {
 }
 
 export async function loadApplicants(clubId: string): Promise<{ applicants: Applicant[]; latestVersion: number | null }> {
-  const [memberRes, consentRes, scopeRes] = await Promise.all([
+  const [memberRes, consentRes, scopeRes, clubRes] = await Promise.all([
     supabase
       .from('club_members')
       .select('id, user_id, status, created_at, reviewed_at, users!club_members_user_id_fkey(display_name, grade)')
@@ -66,9 +92,11 @@ export async function loadApplicants(clubId: string): Promise<{ applicants: Appl
       .in('status', ['pending', 'approved'])
       .order('created_at', { ascending: false }),
     supabase.from('parental_consents').select('student_id, scope_version').eq('club_id', clubId),
-    supabase.from('consent_scope_versions').select('version').order('version', { ascending: false }).limit(1),
+    supabase.from('consent_scope_versions').select('*'),
+    supabase.from('clubs').select('*').eq('id', clubId).maybeSingle(),
   ])
   if (memberRes.error) throw memberRes.error
+  if (clubRes.error) throw clubRes.error
   if (consentRes.error) throw consentRes.error
   if (scopeRes.error) throw scopeRes.error
 
@@ -92,7 +120,7 @@ export async function loadApplicants(clubId: string): Promise<{ applicants: Appl
       consentedVersions: consents.get(r.user_id) ?? [],
     }
   })
-  return { applicants, latestVersion: (scopeRes.data[0]?.version as number | undefined) ?? null }
+  return { applicants, latestVersion: latestScopeFor(scopeRes.data as ScopeRow[], (clubRes.data as { org_type?: string } | null)?.org_type)?.version ?? null }
 }
 
 export async function reviewMembership(membershipId: string, approve: boolean): Promise<void> {
@@ -128,8 +156,8 @@ export function reviewErrorMessage(e: unknown): string {
 
 // ---- クラブ設定（運営のみ。RLS で運営以外の書き込みは拒否される） ----
 
-export async function createClub(name: string): Promise<Club> {
-  const { data, error } = await supabase.from('clubs').insert({ name }).select(CLUB_COLUMNS).single()
+export async function createClub(name: string, orgType: OrgType = 'club'): Promise<Club> {
+  const { data, error } = await supabase.from('clubs').insert(orgType === 'club' ? { name } : { name, org_type: orgType }).select(CLUB_COLUMNS).single()
   if (error) throw error
   return toClub(data as ClubRow)
 }
@@ -804,8 +832,10 @@ async function clubAdminCall(body: Record<string, unknown>): Promise<ClubAdmin[]
   return (data as { admins: ClubAdmin[] }).admins
 }
 export const loadClubAdmins = (clubId: string) => clubAdminCall({ action: 'list', clubId })
-export const addClubAdmin = (clubId: string, email: string, displayName: string) => clubAdminCall({ action: 'add', clubId, email, displayName })
-export const removeClubAdmin = (clubId: string, userId: string) => clubAdminCall({ action: 'remove', clubId, userId })
+export const addClubAdmin = (clubId: string, email: string, displayName: string, memberRole: MemberRole = 'club_admin') =>
+  clubAdminCall({ action: 'add', clubId, email, displayName, memberRole })
+export const removeClubAdmin = (clubId: string, userId: string, memberRole: MemberRole = 'club_admin') =>
+  clubAdminCall({ action: 'remove', clubId, userId, memberRole })
 
 // ---- 計測（運営のみ。関数の中で運営か確かめる） ----
 
@@ -861,4 +891,31 @@ export async function addIntervention(clubIds: string[] | null, startedOn: strin
 export async function removeIntervention(id: string): Promise<void> {
   const { error } = await supabase.rpc('remove_metric_intervention', { p_id: id })
   if (error) throw error
+}
+
+// ---- 学習教室の講師の課題（仕様書 v1.9 11-2、画面11・18） ----
+
+export async function loadAssignmentBoard(clubId: string): Promise<AssignmentBoard> {
+  const { data, error } = await supabase.rpc('assignment_board', { p_club_id: clubId })
+  if (error) throw error
+  return parseBoard(data)
+}
+
+export async function createAssignment(clubId: string, draft: AssignmentDraft, today: string): Promise<string> {
+  const { data, error } = await supabase.rpc('create_assignment', assignmentParams(clubId, draft, today))
+  if (error) throw error
+  return data as string
+}
+
+export async function endAssignment(taskId: string): Promise<void> {
+  const { error } = await supabase.rpc('end_assignment', { p_task_id: taskId })
+  if (error) throw error
+}
+
+/** 完了に「見たよ」を付ける。付いた件数を返す */
+export async function markAssignmentsSeen(userTaskIds: string[]): Promise<number> {
+  if (userTaskIds.length === 0) return 0
+  const { data, error } = await supabase.rpc('mark_assignments_seen', { p_user_task_ids: userTaskIds })
+  if (error) throw error
+  return (data as number) ?? 0
 }

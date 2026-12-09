@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Club } from './adminApi'
+import type { Club, OrgType } from './adminApi'
 import { createClub, regenerateInviteCode, updateClub } from './adminApi'
 import { inviteUrl } from './applicants'
 import ClubAdmins from './ClubAdmins'
@@ -13,7 +13,7 @@ type ViewProps = {
   busy: boolean
   error: string | null
   notice: string | null
-  onCreate: (name: string) => void
+  onCreate: (name: string, orgType: OrgType) => void
   onRename: (name: string) => void
   onSetFreeTasks: (on: boolean) => void
   onRegenerate: () => void
@@ -29,6 +29,7 @@ function nameError(raw: string): string | null {
 
 export function ClubSettingsView({ club, liffId, busy, error, notice, onCreate, onRename, onSetFreeTasks, onRegenerate, onCopy }: ViewProps) {
   const [newName, setNewName] = useState('')
+  const [newType, setNewType] = useState<OrgType>('club')
   const [name, setName] = useState(club?.name ?? '')
   const [confirmRegen, setConfirmRegen] = useState(false)
 
@@ -150,18 +151,24 @@ export function ClubSettingsView({ club, liffId, busy, error, notice, onCreate, 
       )}
 
       <section className="adm-section" aria-labelledby="adm-new">
-        <h2 id="adm-new">クラブを追加する</h2>
+        <h2 id="adm-new">クラブ・教室を追加する</h2>
+        <fieldset className="seg" aria-label="組織の種類">
+          <legend>組織の種類</legend>
+          <button type="button" className="seg-btn" aria-pressed={newType === 'club'} onClick={() => setNewType('club')}>体操クラブ</button>
+          <button type="button" className="seg-btn" aria-pressed={newType === 'classroom'} onClick={() => setNewType('classroom')}>学習教室</button>
+        </fieldset>
+        <p className="muted adm-hint">学習教室には講師を置けて、講師が課題を出せます。種類はあとから変えられません。</p>
         <div className="adm-inline-form">
           <div className="field">
             <label htmlFor="new-club" className="adm-sr">新しいクラブの名前</label>
-            <input id="new-club" type="text" placeholder="クラブ名" value={newName} onChange={(e) => setNewName(e.target.value)} />
+            <input id="new-club" type="text" placeholder={newType === 'classroom' ? '教室名' : 'クラブ名'} value={newName} onChange={(e) => setNewName(e.target.value)} />
           </div>
           <button
             type="button"
             className="btn btn-primary"
             disabled={busy || nameError(newName) !== null}
             onClick={() => {
-              onCreate(newName.trim())
+              onCreate(newName.trim(), newType)
               setNewName('')
             }}
           >
@@ -209,7 +216,7 @@ export default function ClubSettingsPage({ club, isOperator, onClubSaved, onClub
       busy={busy}
       error={error}
       notice={notice}
-      onCreate={(name) => void run(async () => onClubCreated(await createClub(name)), 'クラブを追加しました。')}
+      onCreate={(name, orgType) => void run(async () => onClubCreated(await createClub(name, orgType)), orgType === 'classroom' ? '教室を追加しました。' : 'クラブを追加しました。')}
       onRename={(name) => void run(async () => { if (club) onClubSaved(await updateClub(club.id, { name })) }, 'クラブ名を保存しました。')}
       onSetFreeTasks={(on) => void run(async () => { if (club) onClubSaved(await updateClub(club.id, { allowFreeTasks: on })) }, '設定を保存しました。')}
       onRegenerate={() => void run(async () => { if (club) onClubSaved(await regenerateInviteCode(club.id)) }, '招待コードを作り直しました。')}
@@ -219,7 +226,7 @@ export default function ClubSettingsPage({ club, isOperator, onClubSaved, onClub
         }, 'コピーしました。')
       }
     />
-    {isOperator && club && <ClubAdmins key={club.id} clubId={club.id} clubName={club.name} />}
+    {isOperator && club && <ClubAdmins key={club.id} clubId={club.id} clubName={club.name} isClassroom={club.orgType === 'classroom'} />}
     </>
   )
 }

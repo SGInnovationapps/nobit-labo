@@ -17,6 +17,7 @@ import { TagPanel } from './TagPanel'
 import { TicketPanel } from './TicketPanel'
 import { TimerPanel } from './TimerPanel'
 import { TimerSheet } from './TimerSheet'
+import { TaskDetailSheet } from './TaskDetailSheet'
 import { WeekGoalPanel } from './WeekGoalPanel'
 import { newWeekNote, targetChangedNote } from './weekModel'
 import {
@@ -28,6 +29,7 @@ import type { HomeTask } from './homeModel'
 import {
   addDays, BAND_NOTE, buildWeek, homeStateOf, isNewSupport, nextMilestone, questsOf, RECORD_PREVIEW, recordsOpenFor, shortFirst, stateCheer, homeNobit, subjectGridCopy, tasksLeftLabel, ticketErrorMessage,
   todayRecords, coinNote, gainedCoins, dateLabel, focusNote, questNote, shouldShowSheet, sheetLabel, sortTasks, timeLabel, visibleRecords,
+  hasTaskDetail, noteFirstLine,
 } from './homeModel'
 
 type Props = {
@@ -494,6 +496,9 @@ export function HomeView(p: HomeViewProps) {
   const supportFrom = data.support ? `${data.support.authorName ?? 'クラブの管理者'}さんから` : ''
 
   const [timerPick, setTimerPick] = useState(false)
+  // 15 課題の詳細（講師の課題・メモのある配信タスク）
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const detailTask = detailId ? (tasks.find((t) => t.id === detailId) ?? null) : null
   // コインが増えたら、右上で「🪙+N」がふわっと上がって消える（どの記録で増えても同じ）
   const [coinPop, setCoinPop] = useState<{ amount: number; key: number } | null>(null)
   const prevCoins = useRef<number | null>(null)
@@ -534,11 +539,19 @@ export function HomeView(p: HomeViewProps) {
           <div className="task-body">
             <span className="task-subject">
               {t.subject}
+              {t.assignedBy && <>　{t.assignedBy}</>}
               {t.drill && <>　ドリル{t.drill.category ? `　${t.drill.category}` : ''}</>}
               {t.estimatedMinutes != null && <>　見込み<span className="num">{t.estimatedMinutes}</span>分</>}
               {!t.isFree && (t.rewardCoins ?? 0) > 0 && <Coin amount={t.rewardCoins ?? 0} className="task-coin" />}
             </span>
-            <span className="task-title">{t.title}</span>
+            {hasTaskDetail(t) ? (
+              <button type="button" className="task-title task-open" onClick={() => setDetailId(t.id)}>
+                {t.title}
+                {noteFirstLine(t.note) && <span className="task-note">{noteFirstLine(t.note)}</span>}
+              </button>
+            ) : (
+              <span className="task-title">{t.title}</span>
+            )}
           </div>
           {t.completedAt ? (
             <span className="task-time num">{timeLabel(t.completedAt)}</span>
@@ -590,7 +603,10 @@ export function HomeView(p: HomeViewProps) {
         {shownRecords.shown.map((r) => (
           <li key={r.key} className="rec-row">
             <span className="rec-time num">{timeLabel(r.at)}</span>
-            <span className="rec-name">{r.name}{r.minutes !== null && <span className="rec-min"> <span className="num">{r.minutes}</span>分</span>}</span>
+            <span className="rec-name">
+              {r.name}{r.minutes !== null && <span className="rec-min"> <span className="num">{r.minutes}</span>分</span>}
+              {r.seenBy && <span className="rec-seen">{r.seenBy}が見た</span>}
+            </span>
             <span className="rec-kind">{r.kind}</span>
           </li>
         ))}
@@ -783,6 +799,17 @@ export function HomeView(p: HomeViewProps) {
       )}
 
       <TabBar current="ホーム" onSelect={p.onTab} />
+
+      {detailTask && !done && (
+        <TaskDetailSheet
+          task={detailTask}
+          busy={pending !== null}
+          timerDisabled={timerRunning || !!p.timerBusy}
+          onComplete={() => { setDetailId(null); p.onComplete(detailTask.id, detailTask.title) }}
+          onTimer={() => { setDetailId(null); p.onTaskTimer({ id: detailTask.id, subject: detailTask.subject, title: detailTask.title }) }}
+          onClose={() => setDetailId(null)}
+        />
+      )}
 
       {timerPick && !data.timer && p.onStartTimer && (
         <TimerSheet busy={p.timerBusy} error={p.timerError} onStart={(s, c) => { setTimerPick(false); p.onStartTimer?.(s, c) }} onClose={() => setTimerPick(false)} />
