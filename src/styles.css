@@ -754,3 +754,19 @@ p { margin: 0; }
 .mv-zoom-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .mv-action { flex: 1; min-width: 160px; width: auto; }
 .mv-foot-error { flex-basis: 100%; margin: 0; }
+
+/* ===== ホームの主役の数字「今週 ○／○日」（仕様書 v2.0 12-4）===== */
+.week-hero-row { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 2px; }
+.week-hero { margin: 0; display: flex; align-items: baseline; gap: 4px; font-weight: 700; color: var(--ink); }
+.week-hero-label { font-size: 15px; margin-right: 4px; }
+.week-hero-days { font-size: 56px; line-height: 1; }
+.week-hero-of { font-size: 16px; }
+.week-hero-of .num { font-size: 26px; margin: 0 2px; }
+.week-hero-state { margin-left: 8px; font-size: 13px; color: #0B7A5A; }
+.week-hero-streak { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+.week-hero-streak .num { font-size: 18px; color: var(--ink); margin: 0 2px; }
+.week-hero-row.is-face { justify-content: flex-start; gap: 2px 14px; margin-top: 8px; }
+.week-hero-row.is-face .week-hero-days { font-size: 44px; }
+.task-due { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--ink); }
+.nowrap { white-space: nowrap; }
+.week-quest-reward { color: #B4313D; }
