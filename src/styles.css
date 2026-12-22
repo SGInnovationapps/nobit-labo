@@ -562,6 +562,7 @@ p { margin: 0; }
 .drill-score-num { font-size: 64px; font-weight: 700; line-height: 1; color: var(--mint-ink); }
 .drill-score-unit { font-size: 16px; font-weight: 700; color: var(--ink-soft); }
 .drill-score-cheer { margin: 8px 0 0; font-size: 15px; }
+.drill-score-progress { margin: 6px 0 0; font-size: 15px; font-weight: 700; color: var(--mint-ink); }
 .drill-recorded { margin: 0; font-size: 14px; font-weight: 700; color: var(--mint-ink); }
 .drill-streak { margin: 0; font-size: 13px; color: var(--ink-soft); font-weight: 700; }
 .drill-streak .num { font-size: 20px; color: var(--ink); }

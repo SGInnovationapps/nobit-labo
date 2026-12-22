@@ -394,6 +394,13 @@ select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .asg-quiz-list li { display: flex; align-items: center; gap: 10px; }
 .asg-quiz-n { flex: none; min-width: 2em; color: var(--ink-soft); }
 .asg-quiz-body { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 範囲指定のクイズ（仕様書 v2.0 12-1） */
+.asg-range { display: flex; flex-direction: column; gap: 10px; }
+.asg-cats { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.asg-cats legend { padding: 0; margin-bottom: 6px; font-weight: 700; }
+.asg-cats legend .adm-sub { margin-left: 8px; font-weight: 400; }
+.asg-range-save { display: flex; gap: 8px; align-items: center; }
+.asg-range-save input { flex: 1; min-width: 0; min-height: 44px; }
 .asg-quiz-list .btn { width: auto; min-width: 0; }
 .asg-span-2 { grid-column: 1 / -1; margin: 0; }
 .asg-score { font-size: 17px; font-weight: 700; color: var(--ink); margin-right: 6px; }
@@ -437,3 +444,5 @@ select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   .asg-list td br { display: none; }
   .asg-actions { text-align: left; }
 }
+.asg-range-save .btn { width: auto; flex: none; }
+.asg-cat-n { margin-left: 8px; font-weight: 400; color: var(--ink-soft); }

@@ -93,6 +93,37 @@ export function quizRecordedNote(recorded: boolean, coins: number): string {
   return coins > 0 ? `課題を完了しました　🪙+${coins}` : '課題を完了しました'
 }
 
+/** 合格ラインに届く正解数（8割・10問なら8問） */
+export function passCount(total: number, rate: number): number {
+  return Math.ceil((total * rate) / 100)
+}
+
+/** 合格ラインに届いたか（合格ラインがなければ届いたことにする） */
+export function quizPassed(correct: number, total: number, rate: number | null): boolean {
+  return rate === null || correct * 100 >= rate * total
+}
+
+/**
+ * 前回とくらべた一言（仕様書 v2.0 12-1）。増えたら「前回より＋2問」、同じなら「前回と同じ 7問」。
+ * 減ったときと前回がないときは出さない（できなかったことを責めない）
+ */
+export function quizProgressNote(correct: number, previous: number | null): string | null {
+  if (previous === null) return null
+  if (correct > previous) return `前回より＋${correct - previous}問`
+  if (correct === previous) return `前回と同じ ${correct}問`
+  return null
+}
+
+/**
+ * 合格ラインに届かなかったときの説明。届いたとき・合格ラインがないときは null。
+ * 課題は完了にならないが、学習の記録は残り、何度でもやり直せることを伝える
+ */
+export function quizRetryNote(correct: number, total: number, rate: number | null): string | null {
+  if (rate === null || quizPassed(correct, total, rate)) return null
+  const need = passCount(total, rate)
+  return `合格ラインは ${need}問（${rate / 10}割）。あと ${need - correct}問 でクリアです。今日の学習の記録は残りました。何度でもやり直せます。`
+}
+
 /** 問題文の一部分。underline が true のところが下線部（ラボドリの <u> … </u>） */
 export type MarkedPart = { text: string; underline: boolean }
 

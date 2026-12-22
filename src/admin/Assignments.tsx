@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { jstDate } from '../home/homeModel'
-import { createAssignment, endAssignment, loadAssignmentBoard, loadQuizCategories, orgWord } from './adminApi'
+import { createAssignment, endAssignment, loadAssignmentBoard, loadQuizCategories, loadQuizRanges, orgWord, saveQuizRange } from './adminApi'
 import type { Club } from './adminApi'
 import {
-  assignmentStatus, columnCount, DAILY_TASK_COINS_CAP, draftFromPrefill, dueLabel, emptyAssignment, gradeLabel, groupAssignments, NOTE_MAX,
-  QUIZ_MAX, recipientsLabel, TEACHER_TASK_COINS, typeLabel, validateAssignment,
+  applyRange, assignmentStatus, columnCount, DAILY_TASK_COINS_CAP, draftFromPrefill, dueLabel, emptyAssignment, gradeLabel, groupAssignments, NOTE_MAX,
+  PASS_RATES, QUIZ_MAX, QUIZ_ORDERS, QUIZ_TOTALS, quizScopeLabel, RANGE_NAME_MAX, recipientsLabel, TEACHER_TASK_COINS, toggleCategory, typeLabel,
+  validateAssignment,
 } from './assignmentModel'
-import type { Assignment, AssignmentBoard, AssignmentDraft, AssignmentErrors, Audience, QuizPrefill, QuizSource } from './assignmentModel'
+import type { Assignment, AssignmentBoard, AssignmentDraft, AssignmentErrors, Audience, QuizPrefill, QuizRange, QuizSource } from './assignmentModel'
 import { plainBody, SOURCE_LABEL } from './questionModel'
 import type { QuizCategory } from './questionModel'
 import { RECURRENCES, STATUS_LABEL, SUBJECTS, TASK_GRADES } from './taskModel'
 import type { TaskStatus } from './taskModel'
 
 // 画面11（学習教室の講師）：課題の一覧と、課題を出すフォーム。仕様書 v1.9 11-2
-// 種類は「完了報告」と「4択クイズ」。クイズの問題は、問題の画面（19）で選ぶか、おまかせ（単元と問題数）
+// 種類は「完了報告」と「4択クイズ」。クイズの問題は、範囲を指定する（単元・問題数・出し方。仕様書 v2.0 12-1）か、問題の画面（19）で選ぶ
 
 type ViewProps = {
   clubName: string
@@ -34,8 +35,12 @@ type ViewProps = {
   prefill?: QuizPrefill | null
   /** 問題の画面を開く（クイズの問題を選ぶ） */
   onOpenQuestions?: () => void
-  /** おまかせの単元の一覧を読む */
+  /** 範囲指定の単元の一覧を読む */
   loadCategories?: (subject: string) => Promise<QuizCategory[]>
+  /** 保存した範囲 */
+  ranges?: QuizRange[]
+  /** 範囲を保存する。保存できたら、その範囲を返す */
+  onSaveRange?: (name: string, subject: string, categories: string[]) => Promise<QuizRange | null>
 }
 
 const TABS: TaskStatus[] = ['active', 'scheduled', 'ended']
@@ -87,7 +92,7 @@ export function AssignmentsView(p: ViewProps) {
                   return (
                     <tr key={a.id}>
                       <td>
-                        <p className="adm-sub">{a.subject}・{typeLabel(a)}{a.quizAuto && a.quizCategory ? `（${a.quizCategory}）` : ''}{a.createdByRole === 'operator' ? '・運営の配信' : ''}</p>
+                        <p className="adm-sub">{a.subject}・{typeLabel(a)}{quizScopeLabel(a) ? `（${quizScopeLabel(a)}）` : ''}{a.createdByRole === 'operator' ? '・運営の配信' : ''}</p>
                         <p className="adm-name">{a.title}</p>
                       </td>
                       <td>{recipientsLabel(a, p.word)}</td>
@@ -125,6 +130,7 @@ export function AssignmentsView(p: ViewProps) {
           key={p.prefill ? JSON.stringify(p.prefill) : 'blank'}
           today={p.today} busy={p.busy} word={p.word} students={p.board.students} onSubmit={p.onCreate}
           prefill={p.prefill ?? null} onOpenQuestions={p.onOpenQuestions} loadCategories={p.loadCategories}
+          ranges={p.ranges ?? []} onSaveRange={p.onSaveRange}
         />
       </div>
     </>
@@ -140,11 +146,13 @@ type FormProps = {
   prefill?: QuizPrefill | null
   onOpenQuestions?: () => void
   loadCategories?: (subject: string) => Promise<QuizCategory[]>
+  ranges?: QuizRange[]
+  onSaveRange?: (name: string, subject: string, categories: string[]) => Promise<QuizRange | null>
 }
 
 const QUIZ_SOURCES: ReadonlyArray<{ value: QuizSource; label: string }> = [
+  { value: 'auto', label: '範囲を指定' },
   { value: 'pick', label: '問題を選ぶ' },
-  { value: 'auto', label: 'おまかせ' },
 ]
 
 const AUDIENCES: ReadonlyArray<{ value: Audience; label: (word: string) => string }> = [
@@ -153,7 +161,7 @@ const AUDIENCES: ReadonlyArray<{ value: Audience; label: (word: string) => strin
   { value: 'pick', label: () => '生徒を選ぶ' },
 ]
 
-export function AssignmentForm({ today, busy, word, students, onSubmit, prefill, onOpenQuestions, loadCategories }: FormProps) {
+export function AssignmentForm({ today, busy, word, students, onSubmit, prefill, onOpenQuestions, loadCategories, ranges = [], onSaveRange }: FormProps) {
   const [d, setD] = useState<AssignmentDraft>(() => (prefill ? draftFromPrefill(today, prefill) : emptyAssignment(today)))
   const [categories, setCategories] = useState<QuizCategory[] | null>(null)
   const wantsCategories = d.taskType === 'quiz' && d.quizSource === 'auto'
@@ -165,6 +173,10 @@ export function AssignmentForm({ today, busy, word, students, onSubmit, prefill,
   }, [wantsCategories, d.subject, loadCategories])
   const [shown, setShown] = useState<AssignmentErrors>({})
   const [picking, setPicking] = useState(false)
+  const [rangeName, setRangeName] = useState('')
+  const [rangeMsg, setRangeMsg] = useState<string | null>(null)
+  const [savingRange, setSavingRange] = useState(false)
+  const subjectRanges = ranges.filter((r) => r.subject === d.subject)
   const set = <K extends keyof AssignmentDraft>(k: K, v: AssignmentDraft[K]) => setD((x) => ({ ...x, [k]: v }))
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
   const noteLen = [...d.note].length
@@ -202,7 +214,7 @@ export function AssignmentForm({ today, busy, word, students, onSubmit, prefill,
           <select id="a-subject" value={d.subject} onChange={(e) => {
             const subject = e.target.value
             // クイズの問題は1つの教科から。教科を変えたら、選んだ問題と単元は外す
-            setD((x) => ({ ...x, subject, questions: x.subject === subject ? x.questions : [], quizCategory: x.subject === subject ? x.quizCategory : '' }))
+            setD((x) => x.subject === subject ? x : ({ ...x, subject, questions: [], quizCategories: [], quizRangeId: null }))
           }}>
             {SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
@@ -247,26 +259,92 @@ export function AssignmentForm({ today, busy, word, students, onSubmit, prefill,
               )}
             </>
           ) : (
-            <div className="asg-grid-2">
-              <div className="field">
-                <label htmlFor="a-qcat">単元</label>
-                <select id="a-qcat" value={d.quizCategory} onChange={(e) => set('quizCategory', e.target.value)}>
-                  <option value="">すべての単元</option>
-                  {d.quizCategory !== '' && !(categories ?? []).some((c) => c.category === d.quizCategory) && <option value={d.quizCategory}>{d.quizCategory}</option>}
-                  {(categories ?? []).map((c) => (
-                    <option key={c.category} value={c.category}>{c.category}（{c.bank + c.club}問）</option>
+            <div className="asg-range">
+              {subjectRanges.length > 0 && (
+                <div className="field">
+                  <label htmlFor="a-qrange">保存した範囲</label>
+                  <select id="a-qrange" value={d.quizRangeId ?? ''} onChange={(e) => {
+                    const r = subjectRanges.find((x) => x.id === e.target.value)
+                    setD((x) => (r ? applyRange(x, r) : { ...x, quizRangeId: null }))
+                  }}>
+                    <option value="">使わない（単元を選ぶ）</option>
+                    {subjectRanges.map((r) => <option key={r.id} value={r.id}>{r.name}（{r.categories.length}単元）</option>)}
+                  </select>
+                </div>
+              )}
+              <fieldset className="asg-cats">
+                <legend>単元 <span className="adm-sub">{d.quizCategories.length === 0 ? 'すべての単元' : `${d.quizCategories.length}単元を選択中`}</span></legend>
+                {categories === null && <p className="muted adm-hint">単元を読み込み中…</p>}
+                {categories !== null && categories.length === 0 && <p className="muted adm-hint">この教科には問題がまだありません。</p>}
+                <div className="asg-chips">
+                  {d.quizCategories.filter((c) => !(categories ?? []).some((x) => x.category === c)).map((c) => (
+                    <label key={c} className="choice">
+                      <input type="checkbox" checked onChange={() => setD((x) => toggleCategory(x, c))} />
+                      <span className="choice-face">{c}</span>
+                    </label>
                   ))}
-                </select>
+                  {(categories ?? []).map((c) => (
+                    <label key={c.category} className="choice">
+                      <input type="checkbox" checked={d.quizCategories.includes(c.category)} onChange={() => setD((x) => toggleCategory(x, c.category))} />
+                      <span className="choice-face">{c.category}<span className="asg-cat-n"><span className="num">{c.bank + c.club}</span>問</span></span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {onSaveRange && d.quizCategories.length > 0 && !d.quizRangeId && (
+                <div className="field asg-range-save">
+                  <label htmlFor="a-qrname" className="sr-only">範囲の名前</label>
+                  <input id="a-qrname" type="text" maxLength={RANGE_NAME_MAX} value={rangeName} placeholder="例：2学期期末 理科" onChange={(e) => setRangeName(e.target.value)} />
+                  <button type="button" className="btn btn-secondary" disabled={savingRange || rangeName.trim() === ''} onClick={() => {
+                    setSavingRange(true)
+                    setRangeMsg(null)
+                    void onSaveRange(rangeName.trim(), d.subject, d.quizCategories).then((r) => {
+                      if (r) {
+                        setD((x) => applyRange(x, r))
+                        setRangeName('')
+                        setRangeMsg(`「${r.name}」として保存しました。次からは「保存した範囲」で選べます。`)
+                      } else {
+                        setRangeMsg('保存できませんでした。同じ名前の範囲がないか確かめてください。')
+                      }
+                    }).finally(() => setSavingRange(false))
+                  }}>この範囲を保存</button>
+                </div>
+              )}
+              {rangeMsg && <p className="adm-hint" role="status">{rangeMsg}</p>}
+              <div className="field">
+                <span className="label" aria-hidden="true">問題数</span>
+                <fieldset className="seg">
+                  <legend>問題数</legend>
+                  {QUIZ_TOTALS.map((n) => (
+                    <button key={n} type="button" className="seg-btn" aria-pressed={d.quizTotal === String(n)} onClick={() => set('quizTotal', String(n))}>
+                      <span className="num">{n}</span>問
+                    </button>
+                  ))}
+                </fieldset>
               </div>
               <div className="field">
-                <label htmlFor="a-qtotal">問題数</label>
-                <input id="a-qtotal" type="text" inputMode="numeric" value={d.quizTotal} onChange={(e) => set('quizTotal', e.target.value)} aria-invalid={!!shown.quiz} />
+                <span className="label" aria-hidden="true">出し方</span>
+                <fieldset className="seg">
+                  <legend>出し方</legend>
+                  {QUIZ_ORDERS.map((o) => (
+                    <button key={o.value} type="button" className="seg-btn" aria-pressed={d.quizOrder === o.value} onClick={() => set('quizOrder', o.value)}>{o.label}</button>
+                  ))}
+                </fieldset>
               </div>
-              <p className="adm-hint muted asg-span-2">
-                生徒が始めるときに、共通の問題と{word}の問題から選びます。くり返す課題では、毎回ちがう問題が出ます。単元を決めないときは、共通の問題は生徒の学年までです。
+              <p className="adm-hint muted">
+                生徒が始めるときに、選んだ単元の共通の問題と{word}の問題から出します。くり返す課題では、毎回ちがう問題が出ます。単元を選ばないときは、共通の問題は生徒の学年までです。
               </p>
             </div>
           )}
+          <div className="field">
+            <span className="label" aria-hidden="true">合格ライン</span>
+            <fieldset className="seg">
+              <legend>合格ライン</legend>
+              {PASS_RATES.map((r) => (
+                <button key={r.value} type="button" className="seg-btn" aria-pressed={d.quizPassRate === r.value} onClick={() => set('quizPassRate', r.value)}>{r.label}</button>
+              ))}
+            </fieldset>
+          </div>
           {shown.quiz && <p className="error">{shown.quiz}</p>}
         </div>
       )}
@@ -343,7 +421,10 @@ export function AssignmentForm({ today, busy, word, students, onSubmit, prefill,
         <p className="muted adm-hint">
           ごほうび <span className="num">{TEACHER_TASK_COINS}</span> コイン（配信の報酬は1日 <span className="num">{DAILY_TASK_COINS_CAP}</span> コインまで）。
           生徒は、アプリのホームを開いたときに今日の分を受け取ります。
-          {d.taskType === 'quiz' && ' クイズは全問に答えたら完了です（正解数は問いません）。正解は生徒の端末に送らず、サーバーで採点します。'}
+          {d.taskType === 'quiz' && (d.quizPassRate === 0
+            ? ' クイズは全問に答えたら完了です（正解数は問いません）。'
+            : ` クイズは正解が${d.quizPassRate / 10}割に届いたら完了です。届かなくても学習の記録は残り、何度でもやり直せます。`)}
+          {d.taskType === 'quiz' && ' 正解は生徒の端末に送らず、サーバーで採点します。'}
         </p>
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? '出しています…' : '課題を出す'}</button>
       </div>
@@ -371,6 +452,30 @@ export default function AssignmentsPage({ club, isOperator, onOpenProgress, pref
   const [busyId, setBusyId] = useState<string | null>(null)
   const today = board?.today || jstDate(Date.now())
   const loadCats = useCallback((subject: string) => loadQuizCategories(club.id, subject), [club.id])
+  const [ranges, setRanges] = useState<QuizRange[]>([])
+  const loadRanges = useCallback(async () => {
+    try {
+      setRanges(await loadQuizRanges(club.id))
+    } catch (e) {
+      // 範囲がなくても課題は出せる（範囲の段階の DB を反映する前など）
+      console.error(e)
+      setRanges([])
+    }
+  }, [club.id])
+  useEffect(() => {
+    void loadRanges()
+  }, [loadRanges])
+
+  async function onSaveRange(name: string, subject: string, categories: string[]): Promise<QuizRange | null> {
+    try {
+      const id = await saveQuizRange(club.id, { name, subject, categories })
+      await loadRanges()
+      return { id, name, subject, categories }
+    } catch (e) {
+      console.error(e)
+      return null
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -400,7 +505,7 @@ export default function AssignmentsPage({ club, isOperator, onOpenProgress, pref
       console.error(e)
       const m = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : ''
       setError(m.includes('no_questions')
-        ? 'この教科・単元には出せる問題がありません。単元を変えるか、「問題」の画面で問題を作ってください。'
+        ? 'この教科・範囲には出せる問題がありません。単元を変えるか、「問題」の画面で問題を作ってください。'
         : m.includes('invalid_quiz')
           ? '選んだ問題を使えませんでした。教科がそろっているか、使わないことにした問題がないかを確かめてください。'
           : '課題を出せませんでした。入力と通信を確認して、もう一度お試しください。')
@@ -452,6 +557,8 @@ export default function AssignmentsPage({ club, isOperator, onOpenProgress, pref
       prefill={prefill}
       onOpenQuestions={onOpenQuestions}
       loadCategories={loadCats}
+      ranges={ranges}
+      onSaveRange={onSaveRange}
     />
   )
 }

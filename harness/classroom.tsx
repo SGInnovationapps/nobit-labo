@@ -1,6 +1,7 @@
 // 学習教室の講師の画面（11 課題・18 課題の進捗）と、生徒の 15 課題の詳細を、ダミーのデータで出す
 // npx vite → /harness/classroom.html#assignments ・ #progress ・ #detail ・ #admins
 // 4択クイズ（D）：#assignments_quiz ・ #progress_quiz ・ #questions ・ #detail_quiz ・ #quiz_play ・ #quiz_result
+// 範囲指定クイズ（v2.0 12-1）：#assignments_range ・ #progress_review ・ #quiz_retry ・ #quiz_passed
 import { createRoot } from 'react-dom/client'
 import '../src/styles.css'
 import '../src/admin/admin.css'
@@ -23,13 +24,14 @@ const students = 'ABCDEFGHIJ'.split('').map((c, i) => ({ id: `s${c}`, name: `生
 const task = (o: Partial<Assignment> & { id: string; title: string }): Assignment => ({
   subject: '数学', note: null, taskType: 'report', recurrence: 'none', startsOn: '2026-12-05', dueOn: today, estimatedMinutes: null,
   targetGrades: null, recipientIds: [], createdByRole: 'teacher', createdByName: '［講師名］', archivedAt: null,
-  quizCount: null, quizCategory: null, quizAuto: false, ...o,
+  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, ...o,
 })
 const tasks: Assignment[] = [
   task({ id: 't1', title: '連立方程式 p.12', targetGrades: [8], dueOn: '2026-12-08' }),
   task({ id: 't2', title: 'Unit 5 単語チェック', subject: '英語', dueOn: '2026-12-08', taskType: 'quiz', quizCount: 10 }),
   task({ id: 't3', title: '植物のつくり ノート', subject: '理科', dueOn: '2026-12-11', targetGrades: [7] }),
   task({ id: 't4', title: '毎日の単語', subject: '英語', recurrence: 'daily', dueOn: null, taskType: 'quiz', quizCount: 5, quizAuto: true, quizCategory: 'Unit 5 単語' }),
+  task({ id: 't8', title: '期末の範囲 理科', subject: '理科', dueOn: '2026-12-11', taskType: 'quiz', quizCount: 10, quizAuto: true, quizCategories: ['化学変化', '電流', '天気'], quizOrder: 'missed_first', quizPassRate: 80 }),
   task({ id: 't5', title: '三大改革 年表', subject: '社会', dueOn: '2026-12-04' }),
   task({ id: 't6', title: '計算ドリル 1ページ', recurrence: 'weekdays', dueOn: null, recipientIds: ['sA', 'sC', 'sH'] }),
   task({ id: 't7', title: '期末の範囲表', subject: '国語', startsOn: '2026-12-10', dueOn: '2026-12-12' }),
@@ -72,7 +74,46 @@ const quizResult: QuizResult = {
 const quizTaskHome = { id: 'u2', title: 'Unit 5 単語チェック', subject: '英語', estimatedMinutes: 10, isFree: false, completedAt: null, rewardCoins: 10, assignedBy: '［講師名］', dueOn: today,
   quiz: { total: 10 }, note: '教科書 p.62〜63 の単語。まちがえた問題は、ノートに3回書いておこう。' }
 
+const scienceCats = [
+  { category: '化学変化', bank: 64, club: 0 }, { category: '電流', bank: 58, club: 4 }, { category: '天気', bank: 41, club: 0 },
+  { category: '生物の体', bank: 52, club: 0 }, { category: '地層', bank: 33, club: 0 },
+]
+const missedScience = [
+  { question: '鉄と硫黄を混ぜて加熱すると、できる物質は？', answer: '硫化鉄', explanation: '鉄と硫黄が結びつく化学変化。' },
+  { question: '電流の単位は？', answer: 'A（アンペア）', explanation: null },
+]
+
 const views: Record<string, React.ReactNode> = {
+  assignments_range: (
+    <Frame tab="a">
+      <AssignmentsView clubName="［教室名］" word="教室" board={board} today={today} busy={false} busyId={null} error={null} notice={null}
+        canEnd={(a) => a.createdByRole === 'teacher'} onCreate={async () => true} onEnd={noop} onOpenProgress={noop}
+        prefill={{ source: 'auto', subject: '理科', category: '化学変化', total: 10 }}
+        ranges={[{ id: 'r1', name: '2学期期末 理科', subject: '理科', categories: ['化学変化', '電流', '天気'] }]}
+        onSaveRange={async () => null}
+        loadCategories={async () => scienceCats} />
+    </Frame>
+  ),
+  progress_review: (
+    <Frame tab="p">
+      <AssignmentProgressView clubName="［教室名］（教室）" board={board} today={today} grade={null} busy={false} error={null} notice={null} onGrade={noop} onSeen={noop}
+        quiz={{ task: tasks[1], result: quizResult, error: null }} onOpenQuiz={noop} onCloseQuiz={noop} onReview={async () => true} />
+    </Frame>
+  ),
+  quiz_retry: (
+    <div className="app">
+      <QuizResultView subject="理科" title="期末の範囲 理科" onClose={noop} onRetry={noop}
+        summary={{ sessionId: 's', subject: '理科', mode: 'quiz', category: null, total: 10, answered: 10, correct: 6, finished: true, passRate: 80, previousCorrect: 4, missed: missedScience }}
+        recorded={{ recorded: true, via: 'tag', coinsGranted: 1, currentDays: 4, completedToday: 0, firstOfDay: true, milestone: false, newBadges: [], recordedAt: at('19:10') }} />
+    </div>
+  ),
+  quiz_passed: (
+    <div className="app">
+      <QuizResultView subject="理科" title="期末の範囲 理科" onClose={noop}
+        summary={{ sessionId: 's', subject: '理科', mode: 'quiz', category: null, total: 10, answered: 10, correct: 9, finished: true, passRate: 80, previousCorrect: 6, missed: missedScience.slice(0, 1) }}
+        recorded={{ recorded: true, via: 'task', coinsGranted: 10, currentDays: 4, completedToday: 1, firstOfDay: false, milestone: false, newBadges: [], recordedAt: at('19:40') }} />
+    </div>
+  ),
   assignments_quiz: (
     <Frame tab="a">
       <AssignmentsView clubName="［教室名］" word="教室" board={board} today={today} busy={false} busyId={null} error={null} notice={null}
@@ -118,7 +159,7 @@ const views: Record<string, React.ReactNode> = {
   quiz_result: (
     <div className="app">
       <QuizResultView subject="英語" title="Unit 5 単語チェック" onClose={noop}
-        summary={{ sessionId: 's', subject: '英語', mode: 'quiz', category: null, total: 10, answered: 10, correct: 8, finished: true,
+        summary={{ sessionId: 's', subject: '英語', mode: 'quiz', category: null, total: 10, answered: 10, correct: 8, finished: true, passRate: null, previousCorrect: null,
           missed: [{ question: 'I ___ to the park yesterday.', answer: 'went', explanation: 'yesterday があるので過去形。' }, { question: '「（時間を）過ごす」に合う語は？', answer: 'spend', explanation: null }] }}
         recorded={{ recorded: true, via: 'task', coinsGranted: 11, currentDays: 4, completedToday: 2, firstOfDay: false, milestone: false, newBadges: [], recordedAt: at('19:10') }} />
     </div>

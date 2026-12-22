@@ -58,6 +58,10 @@ export type DrillSummary = {
   correct: number
   finished: boolean
   missed: { question: string; answer: string; explanation: string | null }[]
+  /** クイズの合格ライン（％）。なしは null */
+  passRate: number | null
+  /** 同じ課題で前に解き終えた回の正解数。なしは null */
+  previousCorrect: number | null
 }
 
 type Row = Record<string, unknown>
@@ -202,6 +206,8 @@ export async function loadDrillResult(sessionId: string): Promise<DrillSummary> 
       const r = m as Row
       return { question: String(r.question), answer: String(r.answer), explanation: (r.explanation as string | null) ?? null }
     }),
+    passRate: typeof d.pass_rate === 'number' ? d.pass_rate : null,
+    previousCorrect: typeof d.previous_correct === 'number' ? d.previous_correct : null,
   }
 }
 
