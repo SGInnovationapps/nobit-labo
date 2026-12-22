@@ -18,6 +18,8 @@ import { assignmentParams, parseBoard, parseQuizResult, parseRanges } from './as
 import type { AssignmentBoard, AssignmentDraft, QuizRange, QuizResult } from './assignmentModel'
 import { parseCategories, parseQuestions, questionParams } from './questionModel'
 import type { QuestionDraft, QuizCategory, QuizQuestion } from './questionModel'
+import { parseMaterials } from './materialModel'
+import type { Material, MaterialDraft } from './materialModel'
 import type { AdminTask, Draft, Recurrence } from './taskModel'
 
 export type StaffRole = 'club_admin' | 'teacher'
@@ -995,4 +997,58 @@ export async function saveClubQuestion(clubId: string, d: QuestionDraft): Promis
 export async function archiveClubQuestion(id: string): Promise<void> {
   const { error } = await supabase.rpc('archive_club_question', { p_id: id })
   if (error) throw error
+}
+
+// ---- 教材（画面20、仕様書 v2.0 12-2）----
+
+const MATERIAL_BUCKET = 'materials'
+
+/** 棚に出ている教材：この教室の教材と、運営の教材（全組織で使える） */
+export async function loadMaterials(clubId: string): Promise<Material[]> {
+  const { data, error } = await supabase
+    .from('materials')
+    .select('id, club_id, title, subject, storage_path, file_size, allow_download, created_at')
+    .or(`club_id.eq.${clubId},club_id.is.null`)
+    .not('uploaded_at', 'is', null)
+    .is('archived_at', null)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return parseMaterials(data)
+}
+
+/** 行を作る → Storage に上げる → 置けたことを確かめて棚に出す */
+export async function uploadMaterial(clubId: string | null, d: MaterialDraft, file: File): Promise<string> {
+  const { data, error } = await supabase.rpc('create_material', {
+    p_club_id: clubId,
+    p_title: d.title.trim(),
+    p_subject: d.subject === '' ? null : d.subject,
+    p_allow_download: d.allowDownload,
+    p_rights_confirmed: d.rightsConfirmed,
+  })
+  if (error) throw error
+  const made = data as { id: string; path: string }
+  const up = await supabase.storage.from(MATERIAL_BUCKET).upload(made.path, file, { contentType: 'application/pdf', upsert: false })
+  if (up.error) throw up.error
+  const fin = await supabase.rpc('finish_material', { p_id: made.id })
+  if (fin.error) throw fin.error
+  return made.id
+}
+
+export async function updateMaterial(m: { id: string; title: string; subject: string | null; allowDownload: boolean }): Promise<void> {
+  const { error } = await supabase.rpc('update_material', {
+    p_id: m.id, p_title: m.title, p_subject: m.subject, p_allow_download: m.allowDownload,
+  })
+  if (error) throw error
+}
+
+export async function archiveMaterial(id: string): Promise<void> {
+  const { error } = await supabase.rpc('archive_material', { p_id: id })
+  if (error) throw error
+}
+
+/** 講師・運営が中身を確かめるための、短い間だけ有効なリンク */
+export async function materialPreviewUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(MATERIAL_BUCKET).createSignedUrl(path, 300)
+  if (error) throw error
+  return data.signedUrl
 }

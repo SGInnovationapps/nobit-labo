@@ -9,6 +9,8 @@ type Props = {
   onTimer: () => void
   /** クイズの課題を始める（続きから） */
   onQuiz?: () => void
+  /** 添えた教材を開く（仕様書 v2.0 12-2） */
+  onMaterial?: () => void
   onClose: () => void
 }
 
@@ -22,7 +24,7 @@ function dueText(date: string): string {
  * 15 課題の詳細（仕様書 v1.9 11-2）：出した人・期限・見込み・ごほうびと、メモの全文。
  * 完了報告はホームの行と同じく1回押すだけ。クイズの課題は、全問に答えたら完了（正解数は問わない）
  */
-export function TaskDetailSheet({ task, busy, timerDisabled, onComplete, onTimer, onQuiz, onClose }: Props) {
+export function TaskDetailSheet({ task, busy, timerDisabled, onComplete, onTimer, onQuiz, onMaterial, onClose }: Props) {
   return (
     <div className="sheet-backdrop">
       <div className="sheet sheet-form task-detail" role="dialog" aria-modal="true" aria-labelledby="task-detail-title">
@@ -41,6 +43,16 @@ export function TaskDetailSheet({ task, busy, timerDisabled, onComplete, onTimer
           <section className="task-detail-note" aria-labelledby="task-note-h">
             <h3 id="task-note-h">{task.assignedBy ? `${task.assignedBy}からのメモ` : 'メモ'}</h3>
             {task.note.split('\n').map((line, i) => (line.trim() === '' ? null : <p key={i}>{line}</p>))}
+          </section>
+        )}
+
+        {task.material && onMaterial && (
+          <section className="task-detail-material" aria-labelledby="task-material-h">
+            <h3 id="task-material-h">教材</h3>
+            <button type="button" className="task-material-open" onClick={onMaterial}>
+              <span className="task-material-title">{task.material.title}</span>
+              <span className="task-material-note">{task.material.opened ? '続きから読む' : 'PDF を開く'}</span>
+            </button>
           </section>
         )}
 

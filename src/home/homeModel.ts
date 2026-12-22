@@ -18,6 +18,8 @@ export type HomeTask = {
   assignedBy?: string | null
   seenBy?: string | null
   dueOn?: string | null
+  /** 課題に添えた PDF 教材（仕様書 v2.0 12-2）。opened は前に開いたことがあるか */
+  material?: { title: string; allowDownload: boolean; opened: boolean } | null
 }
 
 /** 課題のメモの1行目（ホームの課題の行に出す分）。空なら null */
@@ -28,7 +30,7 @@ export function noteFirstLine(note: string | null | undefined): string | null {
 
 /** 課題の詳細（画面15）を開けるか：講師の課題か、メモのある配信タスク */
 export function hasTaskDetail(t: HomeTask): boolean {
-  return !t.isFree && !t.drill && (!!t.assignedBy || !!t.note)
+  return !t.isFree && !t.drill && (!!t.assignedBy || !!t.note || !!t.material)
 }
 
 export type BandCell =

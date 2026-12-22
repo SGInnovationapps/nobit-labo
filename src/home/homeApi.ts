@@ -78,6 +78,7 @@ type TaskDetail = {
 type AssignmentInfoRow = {
   user_task_id: string; note: string | null; assigned_by: string | null; seen_by: string | null
   task_type?: string | null; quiz_count?: number | null
+  material_id?: string | null; material_title?: string | null; material_allow_download?: boolean | null; material_opened_at?: string | null
 }
 
 type TaskRow = {
@@ -157,6 +158,9 @@ export async function loadHome(clubId: string): Promise<HomeData> {
       assignedBy: extra?.assigned_by ?? null,
       seenBy: extra?.seen_by ?? null,
       dueOn: t.due_on ?? null,
+      material: extra?.material_id
+        ? { title: extra.material_title ?? '教材', allowDownload: extra.material_allow_download === true, opened: !!extra.material_opened_at }
+        : null,
     }]
   })
 

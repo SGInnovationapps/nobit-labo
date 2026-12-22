@@ -2,6 +2,8 @@
 // npx vite → /harness/classroom.html#assignments ・ #progress ・ #detail ・ #admins
 // 4択クイズ（D）：#assignments_quiz ・ #progress_quiz ・ #questions ・ #detail_quiz ・ #quiz_play ・ #quiz_result
 // 範囲指定クイズ（v2.0 12-1）：#assignments_range ・ #progress_review ・ #quiz_retry ・ #quiz_passed
+// PDF 教材（v2.0 12-2）：#materials ・ #assignments_material ・ #progress_material ・ #detail_material ・ #material_view
+//   （#material_view は harness/sample-material.pdf を開く。リポジトリには入れないので、画面の確認のときに置く）
 import { createRoot } from 'react-dom/client'
 import '../src/styles.css'
 import '../src/admin/admin.css'
@@ -16,6 +18,10 @@ import type { QuizQuestion } from '../src/admin/questionModel'
 import { emptyQuestion } from '../src/admin/questionModel'
 import { DrillPlay } from '../src/home/DrillPlay'
 import { QuizResultView } from '../src/home/QuizTask'
+import { MaterialsView } from '../src/admin/Materials'
+import { emptyMaterialDraft } from '../src/admin/materialModel'
+import type { Material } from '../src/admin/materialModel'
+import { MaterialViewer } from '../src/home/MaterialViewer'
 
 const today = '2026-12-08'
 const noop = () => undefined
@@ -24,10 +30,10 @@ const students = 'ABCDEFGHIJ'.split('').map((c, i) => ({ id: `s${c}`, name: `生
 const task = (o: Partial<Assignment> & { id: string; title: string }): Assignment => ({
   subject: '数学', note: null, taskType: 'report', recurrence: 'none', startsOn: '2026-12-05', dueOn: today, estimatedMinutes: null,
   targetGrades: null, recipientIds: [], createdByRole: 'teacher', createdByName: '［講師名］', archivedAt: null,
-  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, ...o,
+  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, materialId: null, materialTitle: null, ...o,
 })
 const tasks: Assignment[] = [
-  task({ id: 't1', title: '連立方程式 p.12', targetGrades: [8], dueOn: '2026-12-08' }),
+  task({ id: 't1', title: '連立方程式 p.12', targetGrades: [7, 8], dueOn: '2026-12-08', materialId: 'm1', materialTitle: '連立方程式のまとめ' }),
   task({ id: 't2', title: 'Unit 5 単語チェック', subject: '英語', dueOn: '2026-12-08', taskType: 'quiz', quizCount: 10 }),
   task({ id: 't3', title: '植物のつくり ノート', subject: '理科', dueOn: '2026-12-11', targetGrades: [7] }),
   task({ id: 't4', title: '毎日の単語', subject: '英語', recurrence: 'daily', dueOn: null, taskType: 'quiz', quizCount: 5, quizAuto: true, quizCategory: 'Unit 5 単語' }),
@@ -42,8 +48,18 @@ tasks.slice(0, 6).forEach((t, ti) => students.forEach((s, si) => {
   if ((si + ti) % 3 === 0) return
   const total = t.taskType === 'quiz' ? t.quizCount : null
   cells.push({ taskId: t.id, studentId: s.id, userTaskId: `${t.id}-${s.id}`, taskDate: today, completedAt: at(times[(si + ti) % times.length]), seenAt: (si + ti) % 2 === 0 ? at('22:00') : null,
-    quizCorrect: total === null ? null : Math.max(0, total - ((si * 3 + ti) % 5)), quizTotal: total })
+    quizCorrect: total === null ? null : Math.max(0, total - ((si * 3 + ti) % 5)), quizTotal: total,
+    materialOpenedAt: t.materialId ? at('17:00') : null, materialLastPage: t.materialId ? 4 : null })
 }))
+// 教材を開いたが、まだ完了していない生徒
+cells.push({ taskId: 't1', studentId: 'sA', userTaskId: 't1-sA', taskDate: today, completedAt: null, seenAt: null, quizCorrect: null, quizTotal: null, materialOpenedAt: at('16:40'), materialLastPage: 2 })
+const materials: Material[] = [
+  { id: 'm1', clubId: 'c1', title: '連立方程式のまとめ', subject: '数学', storagePath: 'c1/m1.pdf', fileSize: 1258291, allowDownload: false, createdAt: '2026-12-21T09:00:00Z' },
+  { id: 'm2', clubId: 'c1', title: 'Unit 5 本文と和訳', subject: '英語', storagePath: 'c1/m2.pdf', fileSize: 348160, allowDownload: true, createdAt: '2026-12-18T09:00:00Z' },
+  { id: 'm3', clubId: 'c1', title: '期末の範囲表', subject: null, storagePath: 'c1/m3.pdf', fileSize: 96256, allowDownload: false, createdAt: '2026-12-15T09:00:00Z' },
+  { id: 'm4', clubId: null, title: 'ラボプリ 中2 数学 第3回', subject: '数学', storagePath: 'common/m4.pdf', fileSize: 2097152, allowDownload: true, createdAt: '2026-12-10T09:00:00Z' },
+]
+const samplePdf = { materialId: 'm1', title: '連立方程式のまとめ', path: 'c1/m1.pdf', allowDownload: true, lastPage: 2, url: '/harness/sample-material.pdf' }
 const board: AssignmentBoard = { today, tasks, students, cells }
 
 function Frame({ children, tab }: { children: React.ReactNode; tab: string }) {
@@ -51,7 +67,7 @@ function Frame({ children, tab }: { children: React.ReactNode; tab: string }) {
     <div className="adm-shell">
       <header className="adm-header"><div className="brand">NOBIT! 管理</div><div className="adm-user"><span>［講師名］（講師）</span><button className="btn btn-quiet adm-logout">ログアウト</button></div></header>
       <div className="adm-body">
-        <nav className="adm-nav"><button className="adm-tab">生徒一覧</button><button className="adm-tab" aria-current={tab === 'a' ? 'page' : undefined}>課題</button><button className="adm-tab" aria-current={tab === 'p' ? 'page' : undefined}>課題の進捗</button><button className="adm-tab" aria-current={tab === 'q' ? 'page' : undefined}>問題</button></nav>
+        <nav className="adm-nav"><button className="adm-tab">生徒一覧</button><button className="adm-tab" aria-current={tab === 'a' ? 'page' : undefined}>課題</button><button className="adm-tab" aria-current={tab === 'p' ? 'page' : undefined}>課題の進捗</button><button className="adm-tab" aria-current={tab === 'q' ? 'page' : undefined}>問題</button><button className="adm-tab" aria-current={tab === 'm' ? 'page' : undefined}>教材</button></nav>
         <main className="adm-main">{children}</main>
       </div>
     </div>
@@ -84,6 +100,35 @@ const missedScience = [
 ]
 
 const views: Record<string, React.ReactNode> = {
+  materials: (
+    <Frame tab="m">
+      <MaterialsView word="教室" isOperator={false} materials={materials} loading={false} busy={false} busyId={null} error={null} notice={null}
+        draft={{ ...emptyMaterialDraft(), title: '一次関数のまとめ', subject: '数学' }} file={null} errors={{ rights: '確認にチェックを入れてください' }}
+        onDraft={noop} onFile={noop} onUpload={noop} onPreview={noop} onToggleDownload={noop} onArchive={noop} />
+    </Frame>
+  ),
+  assignments_material: (
+    <Frame tab="a">
+      <AssignmentsView clubName="［教室名］" word="教室" board={board} today={today} busy={false} busyId={null} error={null} notice={null}
+        canEnd={(a) => a.createdByRole === 'teacher'} onCreate={async () => true} onEnd={noop} onOpenProgress={noop}
+        materials={materials} onOpenMaterials={noop} />
+    </Frame>
+  ),
+  progress_material: (
+    <Frame tab="p">
+      <AssignmentProgressView clubName="［教室名］（教室）" board={board} today={today} grade={null} busy={false} error={null} notice={null} onGrade={noop} onSeen={noop} />
+    </Frame>
+  ),
+  detail_material: (
+    <div className="app">
+      <TaskDetailSheet busy={false} timerDisabled={false} onComplete={noop} onTimer={noop} onClose={noop} onMaterial={noop}
+        task={{ id: 'u1', title: '連立方程式 まとめを読む', subject: '数学', estimatedMinutes: 15, isFree: false, completedAt: null, rewardCoins: 10, assignedBy: '［講師名］', dueOn: today,
+          note: 'まとめを読んでから、例題1と2を解いてみよう。', material: { title: '連立方程式のまとめ', allowDownload: false, opened: true } }} />
+    </div>
+  ),
+  material_view: (
+    <MaterialViewer userTaskId="u1" preview={samplePdf} onClose={noop} action={{ label: '読み終えたら完了', onClick: noop }} />
+  ),
   assignments_range: (
     <Frame tab="a">
       <AssignmentsView clubName="［教室名］" word="教室" board={board} today={today} busy={false} busyId={null} error={null} notice={null}

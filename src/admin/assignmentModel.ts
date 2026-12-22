@@ -39,6 +39,9 @@ export type Assignment = {
   quizOrder: QuizOrder | null
   /** 合格ライン（％）。null はなし */
   quizPassRate: number | null
+  /** 添えた教材（仕様書 v2.0 12-2）。null はなし */
+  materialId: string | null
+  materialTitle: string | null
 }
 
 export type BoardStudent = { id: string; name: string | null; grade: number | null }
@@ -53,6 +56,9 @@ export type BoardCell = {
   /** クイズの正解数と問題数（解き終えた最後の1回）。完了報告は null */
   quizCorrect: number | null
   quizTotal: number | null
+  /** 添えた教材を開いた時刻と、最後に見たページ（開いていなければ null） */
+  materialOpenedAt: string | null
+  materialLastPage: number | null
 }
 
 export type AssignmentBoard = {
@@ -92,6 +98,8 @@ export function parseBoard(raw: unknown): AssignmentBoard {
       quizCategories: Array.isArray(t.quiz_categories) ? (t.quiz_categories as unknown[]).map(String) : null,
       quizOrder: t.quiz_order === 'random' ? 'random' : t.quiz_order === 'missed_first' ? 'missed_first' : null,
       quizPassRate: num(t.quiz_pass_rate),
+      materialId: str(t.material_id),
+      materialTitle: str(t.material_title),
     })),
     students: arr(r.students).map((s) => ({ id: String(s.id), name: str(s.name), grade: num(s.grade) })),
     cells: arr(r.cells).map((c) => ({
@@ -103,6 +111,8 @@ export function parseBoard(raw: unknown): AssignmentBoard {
       seenAt: str(c.seen_at),
       quizCorrect: num(c.quiz_correct),
       quizTotal: num(c.quiz_total),
+      materialOpenedAt: str(c.material_opened_at),
+      materialLastPage: num(c.material_last_page),
     })),
   }
 }
@@ -175,10 +185,13 @@ export function quizScopeLabel(a: Pick<Assignment, 'quizAuto' | 'quizCategory'> 
 /** メモの1行目（ホームと同じ規則） */
 export { noteFirstLine }
 
+/** 教材を開いた（未完了のマスに小さく出す）。lastPage は最後に見たページ */
+export type OpenedMark = { lastPage: number | null }
+
 export type CellView =
   | { kind: 'notTarget' }
-  | { kind: 'todo' }
-  | { kind: 'overdue' }
+  | { kind: 'todo'; opened: OpenedMark | null }
+  | { kind: 'overdue'; opened: OpenedMark | null }
   | { kind: 'done'; userTaskId: string; completedAt: string; seen: boolean; score: { correct: number; total: number } | null }
 
 /**
@@ -192,8 +205,32 @@ export function cellView(a: Assignment, s: BoardStudent, cells: ReadonlyArray<Bo
     const score = a.taskType === 'quiz' && c.quizCorrect !== null && c.quizTotal !== null ? { correct: c.quizCorrect, total: c.quizTotal } : null
     return { kind: 'done', userTaskId: c.userTaskId, completedAt: c.completedAt, seen: c.seenAt !== null, score }
   }
-  if (a.recurrence === 'none' && a.dueOn !== null && a.dueOn < today) return { kind: 'overdue' }
-  return { kind: 'todo' }
+  const opened = a.materialId !== null && c?.materialOpenedAt ? { lastPage: c.materialLastPage } : null
+  if (a.recurrence === 'none' && a.dueOn !== null && a.dueOn < today) return { kind: 'overdue', opened }
+  return { kind: 'todo', opened }
+}
+
+/** マスの「開いた」の文字（「開いた p.3」） */
+export function openedLabel(o: OpenedMark): string {
+  return o.lastPage === null ? '開いた' : `開いた p.${o.lastPage}`
+}
+
+/**
+ * 教材を添えた課題の列の「開いた 8・うち完了 6」（仕様書 v2.0 12-7：教材を開いた人のうち終わった人の割合）。
+ * 教材がない課題は null
+ */
+export function materialCount(a: Assignment, students: ReadonlyArray<BoardStudent>, cells: ReadonlyArray<BoardCell>): { opened: number; done: number } | null {
+  if (a.materialId === null) return null
+  let opened = 0
+  let done = 0
+  for (const s of students) {
+    if (!isTarget(a, s)) continue
+    const c = cells.find((x) => x.taskId === a.id && x.studentId === s.id)
+    if (!c?.materialOpenedAt) continue
+    opened += 1
+    if (c.completedAt) done += 1
+  }
+  return { opened, done }
 }
 
 /** 列の見出しの「完了 9/12」：出している生徒のうち、完了した人数 */
@@ -327,13 +364,15 @@ export type AssignmentDraft = {
   quizOrder: QuizOrder
   /** 合格ライン（0 はなし） */
   quizPassRate: 0 | 60 | 80
+  /** 添える教材（空はなし） */
+  materialId: string
 }
 
 export function emptyAssignment(today: string): AssignmentDraft {
   return {
     title: '', subject: '数学', note: '', audience: 'all', grades: [], studentIds: [], dueOn: today, recurrence: 'none', minutes: '',
     taskType: 'report', quizSource: 'auto', questions: [], quizCategories: [], quizTotal: String(QUIZ_AUTO_DEFAULT),
-    quizRangeId: null, quizOrder: 'missed_first', quizPassRate: 0,
+    quizRangeId: null, quizOrder: 'missed_first', quizPassRate: 0, materialId: '',
   }
 }
 
@@ -390,6 +429,8 @@ export function assignmentParams(clubId: string, d: AssignmentDraft, today: stri
     p_estimated_minutes: minutes,
     p_target_grades: d.audience === 'grade' ? [...d.grades].sort((a, b) => a - b) : null,
     p_student_ids: d.audience === 'pick' ? d.studentIds : null,
+    // 教材を添えないときは送らない（教材の段階の DB を反映する前でも、課題は出せるように）
+    ...(d.materialId === '' ? {} : { p_material_id: d.materialId }),
     // 完了報告では、クイズの引数を送らない（クイズの段階の DB を反映する前でも、完了報告は出せるように）
     ...(d.taskType === 'quiz'
       ? d.quizSource === 'pick'
