@@ -3,7 +3,7 @@ import { jstDate } from '../home/homeModel'
 import { createAssignment, endAssignment, loadAssignmentBoard, loadMaterials, loadQuizCategories, loadQuizRanges, orgWord, saveQuizRange } from './adminApi'
 import type { Club } from './adminApi'
 import {
-  applyRange, assignmentStatus, columnCount, DAILY_TASK_COINS_CAP, draftFromPrefill, dueLabel, emptyAssignment, gradeLabel, groupAssignments, NOTE_MAX,
+  applyRange, assignmentStatus, columnCount, DAILY_TASK_COINS_CAP, DELIVERIES, dueDaysLabel, isRepeatTemplate, REPEAT_DUE_DAYS, repeatLabel, weekdaysLabel, WEEKDAYS, draftFromPrefill, dueLabel, emptyAssignment, gradeLabel, groupAssignments, NOTE_MAX,
   PASS_RATES, QUIZ_MAX, QUIZ_ORDERS, QUIZ_TOTALS, quizScopeLabel, RANGE_NAME_MAX, recipientsLabel, TEACHER_TASK_COINS, toggleCategory, typeLabel,
   validateAssignment,
 } from './assignmentModel'
@@ -98,22 +98,32 @@ export function AssignmentsView(p: ViewProps) {
                   return (
                     <tr key={a.id}>
                       <td>
+                        {isRepeatTemplate(a) && <p className="adm-sub asg-repeat">くり返しの元：{repeatLabel(a)}</p>}
                         <p className="adm-sub">{a.subject}・{typeLabel(a)}{quizScopeLabel(a) ? `（${quizScopeLabel(a)}）` : ''}{a.createdByRole === 'operator' ? '・運営の配信' : ''}</p>
                         <p className="adm-name">{a.title}</p>
                         {a.materialTitle && <p className="adm-sub">教材：{a.materialTitle}</p>}
                       </td>
                       <td>{recipientsLabel(a, p.word)}</td>
-                      <td>
-                        <span className="num">{a.dueOn ? dueLabel({ dueOn: a.dueOn, recurrence: 'none' }) : '—'}</span>
-                        {" "}<br />
-                        <span className="adm-sub">{RECURRENCES.find((r) => r.value === a.recurrence)?.label ?? 'なし'}</span>
-                      </td>
-                      <td><span className="num adm-strong">{c.done}</span><span className="num">/{c.total}</span></td>
+                      {isRepeatTemplate(a) ? (
+                        <td>
+                          {weekdaysLabel(a.repeatWeekdays ?? [])}<br />
+                          <span className="adm-sub">期限 {dueDaysLabel(a.repeatDueDays ?? 0)}・{a.dueOn ? <>終える日 <span className="num">{dueLabel({ dueOn: a.dueOn, recurrence: 'none' })}</span></> : '終えるまで'}</span>
+                        </td>
+                      ) : (
+                        <td>
+                          <span className="num">{a.dueOn ? dueLabel({ dueOn: a.dueOn, recurrence: 'none' }) : '—'}</span>
+                          {" "}<br />
+                          <span className="adm-sub">{tab === 'scheduled' ? <>配信日 <span className="num">{dueLabel({ dueOn: a.startsOn, recurrence: 'none' })}</span></> : (RECURRENCES.find((r) => r.value === a.recurrence)?.label ?? 'なし')}</span>
+                        </td>
+                      )}
+                      <td>{isRepeatTemplate(a) ? <span className="adm-sub" title="出した日ごとの課題で数えます">—</span> : <><span className="num adm-strong">{c.done}</span><span className="num">/{c.total}</span></>}</td>
                       <td className="asg-actions">
                         {assignmentStatus(a, p.today) !== 'ended' && p.canEnd(a) && (
                           confirming ? (
                             <>
-                              <p className="adm-confirm">配信をやめます。まだ完了していない今日の分も消えます。完了の記録は残ります。</p>
+                              <p className="adm-confirm">{isRepeatTemplate(a)
+                                ? 'これから先の分を出すのをやめます。もう出した課題はそのまま残ります。'
+                                : '配信をやめます。まだ完了していない今日の分も消えます。完了の記録は残ります。'}</p>
                               <button type="button" className="btn btn-secondary" disabled={p.busyId === a.id} onClick={() => { setConfirmingId(null); p.onEnd(a) }}>終える</button>
                               <button type="button" className="btn btn-quiet" onClick={() => setConfirmingId(null)}>やめる</button>
                             </>
@@ -420,23 +430,74 @@ export function AssignmentForm({ today, busy, word, students, onSubmit, prefill,
       )}
       {shown.audience && <p className="error">{shown.audience}</p>}
 
-      <div className="asg-grid-3">
-        <div className="field">
-          <label htmlFor="a-due">期限</label>
-          <input id="a-due" type="date" min={today} value={d.dueOn} onChange={(e) => set('dueOn', e.target.value)} aria-invalid={!!shown.dueOn} />
-        </div>
-        <div className="field">
-          <label htmlFor="a-rec">くり返し</label>
-          <select id="a-rec" value={d.recurrence} onChange={(e) => set('recurrence', e.target.value as AssignmentDraft['recurrence'])}>
-            {RECURRENCES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="a-min">見込み時間（分）</label>
-          <input id="a-min" type="text" inputMode="numeric" value={d.minutes} placeholder="例：20" onChange={(e) => set('minutes', e.target.value)} aria-invalid={!!shown.minutes} />
-        </div>
+      <div className="field">
+        <span className="label" aria-hidden="true">配信</span>
+        <fieldset className="seg seg-wide">
+          <legend>配信</legend>
+          {DELIVERIES.map((x) => (
+            <button key={x.value} type="button" className="seg-btn" aria-pressed={d.delivery === x.value} onClick={() => set('delivery', x.value)}>{x.label}</button>
+          ))}
+        </fieldset>
       </div>
-      {shown.dueOn && <p className="error">{shown.dueOn}</p>}
+      {d.delivery === 'repeat' ? (
+        <>
+          <div className="asg-chips" role="group" aria-label="出す曜日">
+            {WEEKDAYS.map((w) => (
+              <label key={w.value} className="choice">
+                <input type="checkbox" checked={d.repeatWeekdays.includes(w.value)} onChange={() => set('repeatWeekdays', toggle(d.repeatWeekdays, w.value))} />
+                <span className="choice-face">{w.label}</span>
+              </label>
+            ))}
+          </div>
+          <div className="asg-grid-3">
+            <div className="field">
+              <label htmlFor="a-rdue">期限（出した日から）</label>
+              <select id="a-rdue" value={d.repeatDueDays} onChange={(e) => set('repeatDueDays', Number(e.target.value))}>
+                {REPEAT_DUE_DAYS.map((n) => <option key={n} value={n}>{dueDaysLabel(n)}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="a-rstart">始める日</label>
+              <input id="a-rstart" type="date" min={today} value={d.startsOn} onChange={(e) => set('startsOn', e.target.value)} aria-invalid={!!shown.startsOn} />
+            </div>
+            <div className="field">
+              <label htmlFor="a-runtil">終える日（任意）</label>
+              <input id="a-runtil" type="date" min={d.startsOn || today} value={d.repeatUntil} onChange={(e) => set('repeatUntil', e.target.value)} />
+            </div>
+          </div>
+          <p className="adm-hint muted">選んだ曜日の 0:00 に、その日の課題が1つずつ届きます（題名に「1/12」のように出した日が付きます）。進捗はその課題ごとに見られます。</p>
+          {shown.repeat && <p className="error">{shown.repeat}</p>}
+          {shown.startsOn && <p className="error">{shown.startsOn}</p>}
+        </>
+      ) : (
+        <>
+          <div className={d.delivery === 'later' ? 'asg-grid-3' : 'asg-grid-3 asg-grid-two'}>
+            {d.delivery === 'later' && (
+              <div className="field">
+                <label htmlFor="a-start">配信日</label>
+                <input id="a-start" type="date" min={today} value={d.startsOn} onChange={(e) => set('startsOn', e.target.value)} aria-invalid={!!shown.startsOn} />
+              </div>
+            )}
+            <div className="field">
+              <label htmlFor="a-due">期限</label>
+              <input id="a-due" type="date" min={d.delivery === 'later' ? (d.startsOn || today) : today} value={d.dueOn} onChange={(e) => set('dueOn', e.target.value)} aria-invalid={!!shown.dueOn} />
+            </div>
+            <div className="field">
+              <label htmlFor="a-rec">くり返し</label>
+              <select id="a-rec" value={d.recurrence} onChange={(e) => set('recurrence', e.target.value as AssignmentDraft['recurrence'])}>
+                {RECURRENCES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </select>
+            </div>
+          </div>
+          {d.delivery === 'later' && <p className="adm-hint muted">配信日の 0:00 に届きます。それまでは「予定」に並び、生徒には見えません。</p>}
+          {shown.startsOn && <p className="error">{shown.startsOn}</p>}
+          {shown.dueOn && <p className="error">{shown.dueOn}</p>}
+        </>
+      )}
+      <div className="field asg-minutes">
+        <label htmlFor="a-min">見込み時間（分）</label>
+        <input id="a-min" type="text" inputMode="numeric" value={d.minutes} placeholder="例：20" onChange={(e) => set('minutes', e.target.value)} aria-invalid={!!shown.minutes} />
+      </div>
       {shown.minutes && <p className="error">{shown.minutes}</p>}
 
       <div className="asg-submit">
@@ -536,7 +597,9 @@ export default function AssignmentsPage({ club, isOperator, onOpenProgress, pref
       const m = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : ''
       setError(m.includes('no_questions')
         ? 'この教科・範囲には出せる問題がありません。単元を変えるか、「問題」の画面で問題を作ってください。'
-        : m.includes('invalid_material')
+        : m.includes('invalid_repeat') || m.includes('invalid_starts_on')
+          ? '配信日・くり返しの設定を確かめてください（始める日は今日以降、終える日は始める日より後）。'
+          : m.includes('invalid_material')
           ? '選んだ教材を使えませんでした。教材の画面で、しまっていないかを確かめてください。'
           : m.includes('invalid_quiz')
           ? '選んだ問題を使えませんでした。教科がそろっているか、使わないことにした問題がないかを確かめてください。'
