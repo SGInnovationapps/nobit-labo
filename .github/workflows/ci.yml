@@ -47,7 +47,9 @@ jobs:
         run: test -f supabase/config.toml || supabase init
       - name: ローカルの Supabase を起動（全マイグレーションを順に適用）
         run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit
+      # 検査するのは、このリポジトリのマイグレーションが作るスキーマだけ。
+      # Supabase 側の extensions（pg_net など）は CLI・イメージの版で変わり、ここでは直せないため含めない
       - name: lint
-        run: supabase db lint --level warning --fail-on error
+        run: supabase db lint --schema public,private --level warning --fail-on error
       - name: pgTAP
         run: supabase test db
