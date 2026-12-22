@@ -14,12 +14,12 @@ const today = '2026-12-08'
 const a = (o: Partial<Assignment>): Assignment => ({
   id: 'a1', title: '連立方程式 p.12', subject: '数学', note: null, taskType: 'report', recurrence: 'none', startsOn: '2026-12-07',
   dueOn: '2026-12-09', estimatedMinutes: null, targetGrades: null, recipientIds: [], createdByRole: 'teacher', createdByName: '［講師名］', archivedAt: null,
-  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, ...o,
+  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, materialId: null, materialTitle: null, ...o,
 })
 const s1: BoardStudent = { id: 's1', name: '生徒A', grade: 7 }
 const s2: BoardStudent = { id: 's2', name: '生徒B', grade: 8 }
 const s3: BoardStudent = { id: 's3', name: '生徒C', grade: 8 }
-const cell = (o: Partial<BoardCell>): BoardCell => ({ taskId: 'a1', studentId: 's1', userTaskId: 'u1', taskDate: today, completedAt: null, seenAt: null, quizCorrect: null, quizTotal: null, ...o })
+const cell = (o: Partial<BoardCell>): BoardCell => ({ taskId: 'a1', studentId: 's1', userTaskId: 'u1', taskDate: today, completedAt: null, seenAt: null, quizCorrect: null, quizTotal: null, materialOpenedAt: null, materialLastPage: null, ...o })
 
 test('出す相手：全員・学年・生徒を選ぶ（DB と同じ規則）', () => {
   assert.equal(isTarget(a({}), s1), true)
@@ -34,9 +34,9 @@ test('出す相手：全員・学年・生徒を選ぶ（DB と同じ規則）',
 test('マス：完了時刻・空白・期限切れ・出していない', () => {
   const cells = [cell({ completedAt: '2026-12-08T11:22:00Z', userTaskId: 'u1' }), cell({ studentId: 's2', userTaskId: 'u2' })]
   assert.deepEqual(cellView(a({}), s1, cells, today), { kind: 'done', userTaskId: 'u1', completedAt: '2026-12-08T11:22:00Z', seen: false, score: null })
-  assert.deepEqual(cellView(a({}), s2, cells, today), { kind: 'todo' })
-  assert.deepEqual(cellView(a({ dueOn: '2026-12-07' }), s2, cells, today), { kind: 'overdue' })
-  assert.deepEqual(cellView(a({ dueOn: '2026-12-07', recurrence: 'daily' }), s2, cells, today), { kind: 'todo' })
+  assert.deepEqual(cellView(a({}), s2, cells, today), { kind: 'todo', opened: null })
+  assert.deepEqual(cellView(a({ dueOn: '2026-12-07' }), s2, cells, today), { kind: 'overdue', opened: null })
+  assert.deepEqual(cellView(a({ dueOn: '2026-12-07', recurrence: 'daily' }), s2, cells, today), { kind: 'todo', opened: null })
   assert.deepEqual(cellView(a({ recipientIds: ['s1'] }), s2, cells, today), { kind: 'notTarget' })
   assert.deepEqual(columnCount(a({}), [s1, s2, s3], cells, today), { done: 1, total: 3 })
   assert.deepEqual(columnCount(a({ targetGrades: [8] }), [s1, s2, s3], cells, today), { done: 0, total: 2 })

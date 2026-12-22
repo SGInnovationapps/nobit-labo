@@ -3,7 +3,7 @@ import { jstDate } from '../home/homeModel'
 import { createReviewQuiz, loadAssignmentBoard, loadQuizResult, markAssignmentsSeen, orgWord } from './adminApi'
 import type { Club } from './adminApi'
 import {
-  cellView, columnCount, dueLabel, filterByGrade, gradeLabel, gradesPresent, hardestFirst, missedLabel, progressTasks, timeLabel, unseenDone,
+  cellView, columnCount, dueLabel, filterByGrade, gradeLabel, gradesPresent, hardestFirst, materialCount, missedLabel, openedLabel, progressTasks, timeLabel, unseenDone,
 } from './assignmentModel'
 import type { Assignment, AssignmentBoard, QuizResult } from './assignmentModel'
 import { plainBody, SOURCE_LABEL } from './questionModel'
@@ -72,11 +72,17 @@ export function AssignmentProgressView(p: ViewProps) {
                 <th scope="col" className="asg-th-student">生徒</th>
                 {tasks.map((a) => {
                   const c = columnCount(a, students, p.board.cells, p.today)
+                  const mc = materialCount(a, students, p.board.cells)
                   return (
                     <th scope="col" key={a.id}>
                       <span className="adm-sub">{a.subject}・期限 <span className="num">{dueLabel(a)}</span></span>
                       <span className="asg-th-title">{a.title}{a.taskType === 'quiz' && '（クイズ）'}</span>
                       <span className="asg-th-count">完了 <span className="num">{c.done}/{c.total}</span></span>
+                      {a.materialTitle && mc && (
+                        <span className="asg-th-material">
+                          教材：{a.materialTitle}<br />開いた <span className="num">{mc.opened}</span>・うち完了 <span className="num">{mc.done}</span>
+                        </span>
+                      )}
                       {a.taskType === 'quiz' && p.onOpenQuiz && (
                         <button type="button" className="asg-quiz-open" aria-pressed={p.quiz?.task.id === a.id} onClick={() => p.onOpenQuiz?.(a)}>
                           問題ごとの結果
@@ -96,8 +102,8 @@ export function AssignmentProgressView(p: ViewProps) {
                   {tasks.map((a) => {
                     const v = cellView(a, s, p.board.cells, p.today)
                     if (v.kind === 'notTarget') return <td key={a.id} className="asg-none"><span aria-label="出していない">—</span></td>
-                    if (v.kind === 'overdue') return <td key={a.id}><span className="asg-overdue">期限切れ</span></td>
-                    if (v.kind === 'todo') return <td key={a.id}><span className="sr-only">まだ</span></td>
+                    if (v.kind === 'overdue') return <td key={a.id}><span className="asg-overdue">期限切れ</span>{v.opened && <span className="asg-opened">{openedLabel(v.opened)}</span>}</td>
+                    if (v.kind === 'todo') return <td key={a.id}>{v.opened ? <span className="asg-opened">{openedLabel(v.opened)}</span> : <span className="sr-only">まだ</span>}</td>
                     return (
                       <td key={a.id}>
                         {v.score ? (
@@ -129,6 +135,7 @@ export function AssignmentProgressView(p: ViewProps) {
         <span><span className="num asg-time">17:05</span> 完了した時刻</span>
         <span><span className="num asg-score">8/10</span> クイズの正解数（全問に答えたら完了。合格ラインがある課題は届いたら完了）</span>
         <span>空白　まだ</span>
+        <span><span className="asg-opened asg-opened-inline">開いた p.3</span> 教材を開いた（最後に見たページ）。開いただけでは完了になりません</span>
         <span><span className="asg-overdue">期限切れ</span> 期限を過ぎて未完了</span>
         <span>—　出していない</span>
         <span>見た　「見たよ」を付けた（生徒のホームに「［講師名］が見た」と出ます）</span>

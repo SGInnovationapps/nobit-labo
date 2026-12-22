@@ -19,6 +19,7 @@ import { TicketPanel } from './TicketPanel'
 import { TimerPanel } from './TimerPanel'
 import { TimerSheet } from './TimerSheet'
 import { TaskDetailSheet } from './TaskDetailSheet'
+import { MaterialViewer } from './MaterialViewer'
 import { WeekGoalPanel } from './WeekGoalPanel'
 import { newWeekNote, targetChangedNote } from './weekModel'
 import {
@@ -27,6 +28,7 @@ import {
 } from './homeApi'
 import type { CompleteResult, HomeData, StudyResult } from './homeApi'
 import type { HomeTask } from './homeModel'
+import type { OpenedMaterial } from './materialApi'
 import {
   addDays, BAND_NOTE, buildWeek, homeStateOf, isNewSupport, nextMilestone, questsOf, RECORD_PREVIEW, recordsOpenFor, shortFirst, stateCheer, homeNobit, subjectGridCopy, tasksLeftLabel, ticketErrorMessage,
   todayRecords, coinNote, gainedCoins, dateLabel, focusNote, questNote, shouldShowSheet, sheetLabel, sortTasks, timeLabel, visibleRecords,
@@ -464,6 +466,8 @@ export type HomeViewProps = {
   onStartFocus: (subject: string, content: string | null, minutes: number) => void
   onStopTimer: (minutes: number | null) => void
   onCancelTimer: () => void
+  /** 画面の確認用：教材のビューアーを、通信せずにこの PDF で開く */
+  materialPreview?: OpenedMaterial
 }
 
 const RECORDS_OPEN_KEY = 'nobit.home.recordsOpen'
@@ -503,6 +507,9 @@ export function HomeView(p: HomeViewProps) {
   // 15 課題の詳細（講師の課題・メモのある配信タスク）
   const [detailId, setDetailId] = useState<string | null>(null)
   const detailTask = detailId ? (tasks.find((t) => t.id === detailId) ?? null) : null
+  // 課題に添えた教材のビューアー（仕様書 v2.0 12-2）
+  const [materialId, setMaterialId] = useState<string | null>(null)
+  const materialTask = materialId ? (tasks.find((t) => t.id === materialId) ?? null) : null
   // コインが増えたら、右上で「🪙+N」がふわっと上がって消える（どの記録で増えても同じ）
   const [coinPop, setCoinPop] = useState<{ amount: number; key: number } | null>(null)
   const prevCoins = useRef<number | null>(null)
@@ -532,6 +539,17 @@ export function HomeView(p: HomeViewProps) {
     )
   }
 
+  if (materialTask?.material) {
+    const t = materialTask
+    // 読み終えたら、ビューアーの下から完了（クイズはクイズを解く）。完了した課題では出さない
+    const action = t.completedAt
+      ? null
+      : t.quiz
+        ? (p.onDrillTask ? { label: 'クイズを解く', onClick: () => { setMaterialId(null); p.onDrillTask?.({ id: t.id, subject: t.subject, quizTitle: t.title }) } } : null)
+        : { label: pending === t.id ? '記録中…' : '読み終えたら完了', disabled: pending !== null, onClick: () => { setMaterialId(null); p.onComplete(t.id, t.title) } }
+    return <MaterialViewer userTaskId={t.id} action={action} onClose={() => setMaterialId(null)} preview={p.materialPreview} />
+  }
+
   if (p.drillOpen) {
     return (
       <Drill
@@ -554,6 +572,7 @@ export function HomeView(p: HomeViewProps) {
             <span className="task-subject">
               {t.subject}
               {t.assignedBy && <>　{t.assignedBy}</>}
+              {t.material && <>　教材つき</>}
               {t.drill && <>　ドリル{t.drill.category ? `　${t.drill.category}` : ''}</>}
               {t.estimatedMinutes != null && <>　見込み<span className="num">{t.estimatedMinutes}</span>分</>}
               {!t.isFree && (t.rewardCoins ?? 0) > 0 && <Coin amount={t.rewardCoins ?? 0} className="task-coin" />}
@@ -826,6 +845,7 @@ export function HomeView(p: HomeViewProps) {
           onComplete={() => { setDetailId(null); p.onComplete(detailTask.id, detailTask.title) }}
           onTimer={() => { setDetailId(null); p.onTaskTimer({ id: detailTask.id, subject: detailTask.subject, title: detailTask.title }) }}
           onQuiz={p.onDrillTask ? () => { setDetailId(null); p.onDrillTask?.({ id: detailTask.id, subject: detailTask.subject, quizTitle: detailTask.title }) } : undefined}
+          onMaterial={() => { setDetailId(null); setMaterialId(detailTask.id) }}
           onClose={() => setDetailId(null)}
         />
       )}

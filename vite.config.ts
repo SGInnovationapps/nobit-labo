@@ -1,5 +1,36 @@
+import { cpSync, createReadStream, existsSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import type { Plugin } from 'vite'
+
+// PDF 教材のビューアー（pdf.js）が読む文字の対応表・標準フォント・画像の復号（wasm）を /pdfjs/ に置く（仕様書 v2.0 12-2）。
+// 日本語のフォントを埋め込んでいない PDF は、文字の対応表（cmaps）がないと文字が出ない
+const PDFJS_DIRS = ['cmaps', 'standard_fonts', 'wasm', 'iccs']
+function pdfjsAssets(): Plugin {
+  const from = fileURLToPath(new URL('./node_modules/pdfjs-dist/', import.meta.url))
+  let outDir = 'dist'
+  return {
+    name: 'pdfjs-assets',
+    configResolved(c) {
+      outDir = resolve(c.root, c.build.outDir)
+    },
+    configureServer(server) {
+      server.middlewares.use('/pdfjs/', (req, res, next) => {
+        const rel = decodeURIComponent((req.url ?? '').split('?')[0]).replace(/^\/+/, '')
+        if (!PDFJS_DIRS.includes(rel.split('/')[0]) || rel.includes('..')) return next()
+        const file = join(from, rel)
+        if (!existsSync(file) || !statSync(file).isFile()) return next()
+        if (file.endsWith('.wasm')) res.setHeader('Content-Type', 'application/wasm')
+        createReadStream(file).pipe(res)
+      })
+    },
+    closeBundle() {
+      for (const d of PDFJS_DIRS) cpSync(join(from, d), join(outDir, 'pdfjs', d), { recursive: true })
+    },
+  }
+}
 
 // アプリの版：Cloudflare のビルドではコミットの先頭7文字、手元ではビルドした日時（UTC）
 const appVersion =
@@ -9,7 +40,7 @@ const appVersion =
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pdfjsAssets()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },

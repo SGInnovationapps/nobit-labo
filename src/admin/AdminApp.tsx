@@ -8,6 +8,7 @@ import AssignmentProgress from './AssignmentProgress'
 import Assignments from './Assignments'
 import type { QuizPrefill } from './assignmentModel'
 import Questions from './Questions'
+import Materials from './Materials'
 import AlertList from './AlertList'
 import AlertSettings from './AlertSettings'
 import ClubEvents from './ClubEvents'
@@ -20,7 +21,7 @@ import Students from './Students'
 import Tasks from './Tasks'
 import './admin.css'
 
-type Tab = 'students' | 'approvals' | 'events' | 'assignments' | 'progress' | 'questions' | 'missions' | 'alerts' | 'tasks' | 'clubs' | 'metrics'
+type Tab = 'students' | 'approvals' | 'events' | 'assignments' | 'progress' | 'questions' | 'materials' | 'missions' | 'alerts' | 'tasks' | 'clubs' | 'metrics'
 type Ready = { me: Me; clubs: Club[] }
 
 function useSession(): Session | null | undefined {
@@ -102,7 +103,7 @@ function Signed({ userId }: { userId: string }) {
   const allowed = (t: Tab): boolean => {
     if (t === 'students') return true
     if (t === 'approvals' || t === 'events') return canManage
-    if (t === 'assignments' || t === 'progress' || t === 'questions') return canAssign
+    if (t === 'assignments' || t === 'progress' || t === 'questions' || t === 'materials') return canAssign
     return isOperator
   }
   const activeTab: Tab = allowed(tab) ? tab : 'students'
@@ -137,6 +138,11 @@ function Signed({ userId }: { userId: string }) {
           {canAssign && (
             <button type="button" className="adm-tab" aria-current={activeTab === 'questions' ? 'page' : undefined} onClick={() => setTab('questions')}>
               問題
+            </button>
+          )}
+          {canAssign && (
+            <button type="button" className="adm-tab" aria-current={activeTab === 'materials' ? 'page' : undefined} onClick={() => setTab('materials')}>
+              教材
             </button>
           )}
           {canManage && (
@@ -204,7 +210,8 @@ function Signed({ userId }: { userId: string }) {
 
           {activeTab === 'assignments' && club && (
             <Assignments key={club.id} club={club} isOperator={isOperator} onOpenProgress={() => setTab('progress')}
-              prefill={quizPrefill} onOpenQuestions={() => setTab('questions')} onCreated={() => setQuizPrefill(null)} />
+              prefill={quizPrefill} onOpenQuestions={() => setTab('questions')} onCreated={() => setQuizPrefill(null)}
+              onOpenMaterials={() => setTab('materials')} />
           )}
 
           {activeTab === 'progress' && club && <AssignmentProgress key={club.id} club={club} />}
@@ -212,6 +219,8 @@ function Signed({ userId }: { userId: string }) {
           {activeTab === 'questions' && club && (
             <Questions key={club.id} club={club} onMakeQuiz={(pf) => { setQuizPrefill(pf); setTab('assignments') }} />
           )}
+
+          {activeTab === 'materials' && club && <Materials key={club.id} club={club} isOperator={isOperator} />}
 
           {activeTab === 'approvals' &&
             (club ? (

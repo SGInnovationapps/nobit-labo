@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { jstDate } from '../home/homeModel'
-import { createAssignment, endAssignment, loadAssignmentBoard, loadQuizCategories, loadQuizRanges, orgWord, saveQuizRange } from './adminApi'
+import { createAssignment, endAssignment, loadAssignmentBoard, loadMaterials, loadQuizCategories, loadQuizRanges, orgWord, saveQuizRange } from './adminApi'
 import type { Club } from './adminApi'
 import {
   applyRange, assignmentStatus, columnCount, DAILY_TASK_COINS_CAP, draftFromPrefill, dueLabel, emptyAssignment, gradeLabel, groupAssignments, NOTE_MAX,
@@ -8,6 +8,8 @@ import {
   validateAssignment,
 } from './assignmentModel'
 import type { Assignment, AssignmentBoard, AssignmentDraft, AssignmentErrors, Audience, QuizPrefill, QuizRange, QuizSource } from './assignmentModel'
+import { materialOptions } from './materialModel'
+import type { Material } from './materialModel'
 import { plainBody, SOURCE_LABEL } from './questionModel'
 import type { QuizCategory } from './questionModel'
 import { RECURRENCES, STATUS_LABEL, SUBJECTS, TASK_GRADES } from './taskModel'
@@ -41,6 +43,10 @@ type ViewProps = {
   ranges?: QuizRange[]
   /** 範囲を保存する。保存できたら、その範囲を返す */
   onSaveRange?: (name: string, subject: string, categories: string[]) => Promise<QuizRange | null>
+  /** 添えられる教材（仕様書 v2.0 12-2） */
+  materials?: Material[]
+  /** 教材の画面（20）を開く */
+  onOpenMaterials?: () => void
 }
 
 const TABS: TaskStatus[] = ['active', 'scheduled', 'ended']
@@ -94,6 +100,7 @@ export function AssignmentsView(p: ViewProps) {
                       <td>
                         <p className="adm-sub">{a.subject}・{typeLabel(a)}{quizScopeLabel(a) ? `（${quizScopeLabel(a)}）` : ''}{a.createdByRole === 'operator' ? '・運営の配信' : ''}</p>
                         <p className="adm-name">{a.title}</p>
+                        {a.materialTitle && <p className="adm-sub">教材：{a.materialTitle}</p>}
                       </td>
                       <td>{recipientsLabel(a, p.word)}</td>
                       <td>
@@ -131,6 +138,7 @@ export function AssignmentsView(p: ViewProps) {
           today={p.today} busy={p.busy} word={p.word} students={p.board.students} onSubmit={p.onCreate}
           prefill={p.prefill ?? null} onOpenQuestions={p.onOpenQuestions} loadCategories={p.loadCategories}
           ranges={p.ranges ?? []} onSaveRange={p.onSaveRange}
+          materials={p.materials ?? []} onOpenMaterials={p.onOpenMaterials}
         />
       </div>
     </>
@@ -148,6 +156,8 @@ type FormProps = {
   loadCategories?: (subject: string) => Promise<QuizCategory[]>
   ranges?: QuizRange[]
   onSaveRange?: (name: string, subject: string, categories: string[]) => Promise<QuizRange | null>
+  materials?: Material[]
+  onOpenMaterials?: () => void
 }
 
 const QUIZ_SOURCES: ReadonlyArray<{ value: QuizSource; label: string }> = [
@@ -161,7 +171,7 @@ const AUDIENCES: ReadonlyArray<{ value: Audience; label: (word: string) => strin
   { value: 'pick', label: () => '生徒を選ぶ' },
 ]
 
-export function AssignmentForm({ today, busy, word, students, onSubmit, prefill, onOpenQuestions, loadCategories, ranges = [], onSaveRange }: FormProps) {
+export function AssignmentForm({ today, busy, word, students, onSubmit, prefill, onOpenQuestions, loadCategories, ranges = [], onSaveRange, materials = [], onOpenMaterials }: FormProps) {
   const [d, setD] = useState<AssignmentDraft>(() => (prefill ? draftFromPrefill(today, prefill) : emptyAssignment(today)))
   const [categories, setCategories] = useState<QuizCategory[] | null>(null)
   const wantsCategories = d.taskType === 'quiz' && d.quizSource === 'auto'
@@ -356,6 +366,18 @@ export function AssignmentForm({ today, busy, word, students, onSubmit, prefill,
         {shown.note && <p className="error">{shown.note}</p>}
       </div>
 
+      <div className="field">
+        <label htmlFor="a-material">教材（PDF）</label>
+        <select id="a-material" value={d.materialId} onChange={(e) => set('materialId', e.target.value)}>
+          <option value="">添えない</option>
+          {materialOptions(materials).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+        <p className="adm-hint muted">
+          生徒は課題の詳細から開けます。開いただけでは完了になりません。
+          {onOpenMaterials && <> <button type="button" className="btn btn-quiet adm-inline" onClick={onOpenMaterials}>教材を登録する</button></>}
+        </p>
+      </div>
+
       <fieldset className="seg seg-wide">
         <legend>出す相手</legend>
         {AUDIENCES.map((a) => (
@@ -442,9 +464,10 @@ type PageProps = {
   onOpenQuestions?: () => void
   /** 課題を出したら、問題の画面から持ってきた初期値を捨てる */
   onCreated?: () => void
+  onOpenMaterials?: () => void
 }
 
-export default function AssignmentsPage({ club, isOperator, onOpenProgress, prefill, onOpenQuestions, onCreated }: PageProps) {
+export default function AssignmentsPage({ club, isOperator, onOpenProgress, prefill, onOpenQuestions, onCreated, onOpenMaterials }: PageProps) {
   const [board, setBoard] = useState<AssignmentBoard | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -465,6 +488,13 @@ export default function AssignmentsPage({ club, isOperator, onOpenProgress, pref
   useEffect(() => {
     void loadRanges()
   }, [loadRanges])
+  const [materials, setMaterials] = useState<Material[]>([])
+  useEffect(() => {
+    let alive = true
+    // 教材がなくても課題は出せる（教材の段階の DB を反映する前など）
+    loadMaterials(club.id).then((m) => { if (alive) setMaterials(m) }, (e) => { console.error(e); if (alive) setMaterials([]) })
+    return () => { alive = false }
+  }, [club.id])
 
   async function onSaveRange(name: string, subject: string, categories: string[]): Promise<QuizRange | null> {
     try {
@@ -506,7 +536,9 @@ export default function AssignmentsPage({ club, isOperator, onOpenProgress, pref
       const m = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : ''
       setError(m.includes('no_questions')
         ? 'この教科・範囲には出せる問題がありません。単元を変えるか、「問題」の画面で問題を作ってください。'
-        : m.includes('invalid_quiz')
+        : m.includes('invalid_material')
+          ? '選んだ教材を使えませんでした。教材の画面で、しまっていないかを確かめてください。'
+          : m.includes('invalid_quiz')
           ? '選んだ問題を使えませんでした。教科がそろっているか、使わないことにした問題がないかを確かめてください。'
           : '課題を出せませんでした。入力と通信を確認して、もう一度お試しください。')
       return false
@@ -559,6 +591,8 @@ export default function AssignmentsPage({ club, isOperator, onOpenProgress, pref
       loadCategories={loadCats}
       ranges={ranges}
       onSaveRange={onSaveRange}
+      materials={materials}
+      onOpenMaterials={onOpenMaterials}
     />
   )
 }
