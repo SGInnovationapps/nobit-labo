@@ -24,6 +24,8 @@ export type WeekInfo = {
   /** ごほうびのガチャが残っているか（今週か先週の分） */
   rewardAvailable: boolean
   rewardWeek: string | null
+  /** 今週の課題（期限が今週の、一度きりの課題。届いた分）。全部終えた週も、ごほうびのガチャ1回（仕様書 v2.0 12-4） */
+  assignments: { total: number; done: number; achieved: boolean }
   subjectQuest: {
     bestSubject: string | null
     bestDays: number
@@ -35,7 +37,9 @@ export type WeekInfo = {
 
 /** 記録の結果に付く、今回あらたに達成したもの */
 export type NewWeek = {
-  goal: { targetDays: number; days: number } | null
+  /** reward：このときごほうびのガチャが出たか（今週の課題でもう出ていれば false） */
+  goal: { targetDays: number; days: number; reward: boolean } | null
+  assignments: { total: number; reward: boolean } | null
   subjectQuest: { subject: string; coins: number } | null
 }
 
@@ -52,6 +56,7 @@ export function parseWeek(raw: unknown): WeekInfo | null {
   const r = raw as Record<string, unknown>
   if (!isDate(r.week_start) || !isDate(r.today)) return null
   const q = (r.subject_quest && typeof r.subject_quest === 'object' ? r.subject_quest : {}) as Record<string, unknown>
+  const a = (r.assignments && typeof r.assignments === 'object' ? r.assignments : {}) as Record<string, unknown>
   return {
     weekStart: r.week_start,
     today: r.today,
@@ -61,6 +66,11 @@ export function parseWeek(raw: unknown): WeekInfo | null {
     goalAchieved: r.goal_achieved === true,
     rewardAvailable: r.reward_available === true,
     rewardWeek: isDate(r.reward_week) ? r.reward_week : null,
+    assignments: {
+      total: Math.max(0, Number(a.total ?? 0) || 0),
+      done: Math.max(0, Number(a.done ?? 0) || 0),
+      achieved: a.achieved === true,
+    },
     subjectQuest: {
       bestSubject: typeof q.best_subject === 'string' ? q.best_subject : null,
       bestDays: Number(q.best_days ?? 0) || 0,
@@ -75,8 +85,10 @@ export function parseNewWeek(raw: unknown): NewWeek {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const g = r.goal as Record<string, unknown> | undefined
   const s = r.subject_quest as Record<string, unknown> | undefined
+  const a = r.assignments as Record<string, unknown> | undefined
   return {
-    goal: g && typeof g === 'object' ? { targetDays: Number(g.target_days ?? 0), days: Number(g.days ?? 0) } : null,
+    goal: g && typeof g === 'object' ? { targetDays: Number(g.target_days ?? 0), days: Number(g.days ?? 0), reward: g.reward !== false } : null,
+    assignments: a && typeof a === 'object' ? { total: Number(a.total ?? 0), reward: a.reward === true } : null,
     subjectQuest: s && typeof s === 'object' && typeof s.subject === 'string'
       ? { subject: s.subject, coins: Number(s.coins ?? 0) }
       : null,
@@ -97,11 +109,40 @@ export function weekGoalNote(w: WeekInfo): string {
       ? '今週の目標を達成。ごほうびのガチャを1回引けます。'
       : '今週の目標を達成しました。'
   }
+  // 今週の課題でごほうびが出た週は、目標の日数はがんばりの目安として出すだけ
+  if (w.assignments.achieved) {
+    return w.rewardAvailable && w.rewardWeek === w.weekStart
+      ? '今週の課題を全部終えた。ごほうびのガチャを1回引けます。'
+      : '今週の課題を全部終えました。ごほうびは今週1回です。'
+  }
   const remaining = Math.max(0, w.targetDays - days)
   // 今日がまだ記録前なら、今日も数に入る
   const left = daysLeftInWeek(w.weekStart, w.today) - (w.studyDates.includes(w.today) ? 1 : 0)
   if (remaining > left) return '今週は、できる日に記録しよう。来週また目標に向かえます。'
   return `あと${remaining}日で、ごほうびのガチャ1回。`
+}
+
+/** ごほうびのガチャの行に添える、出どころ（週の目標・今週の課題・先週の分） */
+export function rewardSourceLabel(w: WeekInfo): string {
+  if (w.rewardWeek && w.rewardWeek < w.weekStart) return '先週の分　1回'
+  if (!w.goalAchieved && w.assignments.achieved) return '今週の課題　1回'
+  return '週の目標　1回'
+}
+
+/**
+ * ホームの主役の数字「今週 ○／○日」（仕様書 v2.0 12-4）。目標に届いたら「達成」を文字でも出す。
+ * 目標を超えた日も、そのまま数える（7日まで）
+ */
+export function weekHeadline(w: WeekInfo): { days: number; target: number; achieved: boolean } {
+  const days = w.studyDates.length
+  return { days, target: w.targetDays, achieved: w.goalAchieved || days >= w.targetDays }
+}
+
+/** 今週の課題の進み（ウィークリーの並びに出す）。今週の課題がなければ null */
+export function weekAssignmentsProgress(w: WeekInfo): { done: number; total: number; achieved: boolean } | null {
+  if (w.assignments.total === 0 && !w.assignments.achieved) return null
+  const total = Math.max(w.assignments.total, w.assignments.done)
+  return { done: w.assignments.achieved ? total : Math.min(w.assignments.done, total), total, achieved: w.assignments.achieved }
 }
 
 /** 先週のごほうびが残っているとき（今週の日曜まで引ける） */
@@ -126,7 +167,8 @@ export function targetChangedNote(days: number, appliesFrom: 'this_week' | 'next
 /** 記録したときに出す一文（今回あらたに達成したものだけ） */
 export function newWeekNote(w: NewWeek): string {
   const parts: string[] = []
-  if (w.goal) parts.push('週の目標を達成　ごほうびのガチャ1回')
+  if (w.goal) parts.push(w.goal.reward ? '週の目標を達成　ごほうびのガチャ1回' : '週の目標を達成')
+  if (w.assignments) parts.push(w.assignments.reward ? '今週の課題を全部終えた　ごほうびのガチャ1回' : '今週の課題を全部終えた')
   if (w.subjectQuest) {
     parts.push(`ウィークリー達成「${w.subjectQuest.subject}を週${WEEKLY_QUEST_DAYS}日」${w.subjectQuest.coins > 0 ? `　🪙+${w.subjectQuest.coins}` : ''}`)
   }

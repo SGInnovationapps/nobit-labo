@@ -1,4 +1,5 @@
 import { buildBand, shortFirst } from '../src/home/homeModel'
+import { parseWeek } from '../src/home/weekModel'
 import { createRoot } from 'react-dom/client'
 import '../src/styles.css'
 import { HomeView } from '../src/home/Home'
@@ -25,7 +26,22 @@ const tagged = [{ id: 'g1', subject: '数学', recordedAt: '2026-10-09T08:05:00Z
 const rec = mk([T('a','英語','英単語 Unit 3 の確認テスト', null), T('b','数学','方程式の文章題 5問', '2026-10-09T08:05:00Z')], { tags: [{ id: 'g1', subject: '理科', recordedAt: '2026-10-09T09:10:00Z' }], timerRecords: [{ id: 'm1', subject: '国語', content: '漢字ドリル', endedAt: '2026-10-09T10:30:00Z', seconds: 1500, taskLinked: false }], streak: { current: 4, longest: 21 }, activity: [...act, { date: '2026-10-09', count: 3 }] })
 const rec4 = { ...rec, tags: [{ id: 'g1', subject: '理科', recordedAt: '2026-10-09T09:10:00Z' }, { id: 'g2', subject: '社会', recordedAt: '2026-10-09T05:32:00Z' }], activity: [...act, { date: '2026-10-09', count: 4 }] }
 const allDone = mk([T('b','数学','方程式の文章題 5問', '2026-10-09T08:05:00Z'), T('a','英語','英単語 Unit 3 の確認テスト', '2026-10-09T09:40:00Z')], { gachaDrawnToday: true })
+// 仕様書 v2.0 12-4：今週の目標と今週の課題（2026-10-05 月 〜 10-11 日）
+const wk = (over: Record<string, unknown> = {}) => parseWeek({
+  week_start: '2026-10-05', today, target_days: 4, next_target_days: 4, study_dates: ['2026-10-07', '2026-10-08'],
+  goal_achieved: false, reward_available: false, reward_week: null, reward_used: false,
+  assignments: { total: 3, done: 1, achieved: false },
+  subject_quest: { best_subject: '数学', best_days: 2, achieved: false, achieved_subject: null, coins: 0 }, ...over,
+})
+const TA = (id: string, subject: string, title: string, dueOn: string, minutes: number | null) => ({ ...T(id, subject, title, null), assignedBy: '［講師名］', dueOn, estimatedMinutes: minutes, rewardCoins: 10 })
 const screens: Record<string, React.ReactNode> = {
+  w_notyet: <HomeView {...base} data={{ ...none, streak: { current: 2, longest: 21 }, activity: act, week: wk(),
+    tasks: [TA('a', '英語', '英単語 Unit 3 の確認テスト', '2026-10-09', 10), TA('b', '数学', '計算ドリル 10/7', '2026-10-13', 15)] }} />,
+  w_recording: <HomeView {...base} data={{ ...rec, week: wk({ study_dates: ['2026-10-07', '2026-10-08', '2026-10-09'] }),
+    tasks: [TA('a', '英語', '英単語 Unit 3 の確認テスト', '2026-10-10', 10), T('b','数学','方程式の文章題 5問', '2026-10-09T08:05:00Z')] }} onGacha={() => undefined} />,
+  w_noasg: <HomeView {...base} data={{ ...rec, tasks: [], week: wk({ study_dates: ['2026-10-07', '2026-10-08', '2026-10-09'], assignments: { total: 0, done: 0, achieved: false } }) }} />,
+  w_done: <HomeView {...base} onRewardGacha={() => undefined} data={{ ...allDone, week: wk({ study_dates: ['2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09'], goal_achieved: true, reward_available: true, reward_week: '2026-10-05', assignments: { total: 3, done: 3, achieved: true } }) }} />,
+  w_asg_reward: <HomeView {...base} onRewardGacha={() => undefined} data={{ ...allDone, week: wk({ reward_available: true, reward_week: '2026-10-05', assignments: { total: 3, done: 3, achieved: true } }) }} />,
   s_first: <HomeView {...base} data={mk([T('a','英語','英単語 Unit 3 の確認テスト', null)], { streak: { current: 0, longest: 0 }, activity: [], studyDaysTotal: 0, tickets: null })} />,
   s_notyet: <HomeView {...base} data={{ ...none, streak: { current: 4, longest: 21 }, activity: act }} />,
   s_notyet_support: <HomeView {...base} data={{ ...none, streak: { current: 4, longest: 21 }, activity: act, support: { body: '今週もがんばっているね。', createdAt: '2026-10-09T01:00:00Z', kind: 'comment' as const, authorName: '［管理者名］' } }} />,
