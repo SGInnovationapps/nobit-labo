@@ -3,7 +3,7 @@ import { DrillPlay } from './DrillPlay'
 import { Marked } from './Marked'
 import { answerDrill, drillNext, loadDrillResult, startQuiz } from './drillApi'
 import type { DrillQuestion, DrillRecorded, DrillSummary, DrillVerdict } from './drillApi'
-import { drillErrorMessage, quizRecordedNote, resultCheer } from './drillModel'
+import { drillErrorMessage, quizPassed, quizProgressNote, quizRecordedNote, quizRetryNote, resultCheer } from './drillModel'
 
 type Props = {
   /** ホームの課題の行（user_tasks の id）と、出す画面の見出し */
@@ -19,8 +19,9 @@ type Phase =
   | { at: 'result'; summary: DrillSummary; recorded: DrillRecorded | null }
 
 /**
- * 講師の4択クイズの課題（仕様書 v1.9 11-2）。出題・答え合わせはドリルと同じ画面で、問題は講師が決めた順に出る。
- * 全問に答えたら、正解数を問わず課題の完了。途中で閉じても、次に開くと続きから
+ * 講師の4択クイズの課題（仕様書 v1.9 11-2・v2.0 12-1）。出題・答え合わせはドリルと同じ画面で、問題は講師が決めた順か、
+ * 範囲の中から（まちがえた問題を先に）出る。全問に答えたら課題の完了。合格ラインがある課題は、届いたら完了で、
+ * 届かなかったら学習の記録だけ残して、何度でもやり直せる。途中で閉じても、次に開くと続きから
  */
 export function QuizTask({ userTask, onRecorded, onClose }: Props) {
   const [phase, setPhase] = useState<Phase>({ at: 'loading' })
@@ -115,7 +116,12 @@ export function QuizTask({ userTask, onRecorded, onClose }: Props) {
   }
 
   if (phase.at === 'result') {
-    return <QuizResultView subject={userTask.subject} title={userTask.title} summary={phase.summary} recorded={phase.recorded} onClose={onClose} />
+    return (
+      <QuizResultView
+        subject={userTask.subject} title={userTask.title} summary={phase.summary} recorded={phase.recorded} onClose={onClose}
+        busy={busy} onRetry={() => void begin()}
+      />
+    )
   }
 
   return (
@@ -136,10 +142,22 @@ export function QuizTask({ userTask, onRecorded, onClose }: Props) {
   )
 }
 
-type ResultProps = { subject: string; title: string; summary: DrillSummary; recorded: DrillRecorded | null; onClose: () => void }
+type ResultProps = {
+  subject: string
+  title: string
+  summary: DrillSummary
+  recorded: DrillRecorded | null
+  onClose: () => void
+  busy?: boolean
+  /** 合格ラインに届かなかったときの「もう一度解く」 */
+  onRetry?: () => void
+}
 
-/** クイズの結果：正解数を主役に、課題の完了と、まちがえた問題（答えと解説）を出す */
-export function QuizResultView({ subject, title, summary, recorded, onClose }: ResultProps) {
+/** クイズの結果：正解数を主役に、前回より増えたか、課題の完了（または合格ラインまでの残り）と、まちがえた問題（答えと解説）を出す */
+export function QuizResultView({ subject, title, summary, recorded, onClose, busy = false, onRetry }: ResultProps) {
+  const progress = quizProgressNote(summary.correct, summary.previousCorrect)
+  const retry = quizRetryNote(summary.correct, summary.total, summary.passRate)
+  const passed = quizPassed(summary.correct, summary.total, summary.passRate)
   return (
     <div className="drill drill-result">
       <header className="drill-head">
@@ -151,10 +169,13 @@ export function QuizResultView({ subject, title, summary, recorded, onClose }: R
           <span className="num drill-score-num">{summary.correct}</span>
           <span className="drill-score-unit"> / {summary.total}問 正解</span>
         </p>
+        {progress && <p className="drill-score-progress">{progress}</p>}
         <p className="drill-score-cheer">{resultCheer(summary.correct, summary.total)}</p>
       </section>
 
-      <p className="drill-recorded" role="status">{quizRecordedNote(recorded?.recorded ?? true, recorded?.coinsGranted ?? 0)}</p>
+      {passed
+        ? <p className="drill-recorded" role="status">{quizRecordedNote(recorded?.recorded ?? true, recorded?.coinsGranted ?? 0)}</p>
+        : <p className="drill-recorded" role="status">{retry}</p>}
       <p className="muted">正解数とまちがえた問題は、課題を出した講師も見ます。</p>
       {recorded?.recorded && recorded.currentDays > 0 && (
         <p className="drill-streak">連続 <span className="num">{recorded.currentDays}</span>日</p>
@@ -182,7 +203,8 @@ export function QuizResultView({ subject, title, summary, recorded, onClose }: R
       )}
 
       <div className="actions">
-        <button type="button" className="btn btn-primary" onClick={onClose}>ホームにもどる</button>
+        {!passed && onRetry && <button type="button" className="btn btn-primary" disabled={busy} onClick={onRetry}>もう一度解く</button>}
+        <button type="button" className={!passed && onRetry ? 'btn btn-secondary' : 'btn btn-primary'} onClick={onClose}>ホームにもどる</button>
       </div>
     </div>
   )

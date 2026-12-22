@@ -14,8 +14,8 @@ import type { Cohort, Hypothesis, Intervention, OpenWeek } from './metricsModel'
 import type { FriendStatus, GapRule, StudentRow } from './studentModel'
 import { DEFAULT_GAP_RULE } from './studentModel'
 import { ASSIGNED_TASK_COINS, drillFields } from './taskModel'
-import { assignmentParams, parseBoard, parseQuizResult } from './assignmentModel'
-import type { AssignmentBoard, AssignmentDraft, QuizResult } from './assignmentModel'
+import { assignmentParams, parseBoard, parseQuizResult, parseRanges } from './assignmentModel'
+import type { AssignmentBoard, AssignmentDraft, QuizRange, QuizResult } from './assignmentModel'
 import { parseCategories, parseQuestions, questionParams } from './questionModel'
 import type { QuestionDraft, QuizCategory, QuizQuestion } from './questionModel'
 import type { AdminTask, Draft, Recurrence } from './taskModel'
@@ -929,6 +929,40 @@ export async function loadQuizResult(taskId: string, date: string | null = null)
   const { data, error } = await supabase.rpc('quiz_task_result', { p_task_id: taskId, p_date: date })
   if (error) throw error
   return parseQuizResult(data)
+}
+
+// ---- 範囲指定クイズ（仕様書 v2.0 12-1） ----
+
+/** 保存した範囲（使っているものだけ、名前の順） */
+export async function loadQuizRanges(clubId: string): Promise<QuizRange[]> {
+  const { data, error } = await supabase
+    .from('quiz_ranges')
+    .select('id, name, subject, categories')
+    .eq('club_id', clubId)
+    .is('archived_at', null)
+    .order('name')
+  if (error) throw error
+  return parseRanges(data)
+}
+
+export async function saveQuizRange(clubId: string, r: { id?: string; name: string; subject: string; categories: string[] }): Promise<string> {
+  const { data, error } = await supabase.rpc('save_quiz_range', {
+    p_club_id: clubId, p_id: r.id ?? null, p_name: r.name, p_subject: r.subject, p_categories: r.categories,
+  })
+  if (error) throw error
+  return data as string
+}
+
+export async function archiveQuizRange(id: string): Promise<void> {
+  const { error } = await supabase.rpc('archive_quiz_range', { p_id: id })
+  if (error) throw error
+}
+
+/** 復習クイズ：その生徒がまちがえた問題だけで、その生徒にだけ出す（期限は7日後）。新しい課題の id を返す */
+export async function createReviewQuiz(taskId: string, studentId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('create_review_quiz', { p_task_id: taskId, p_student_id: studentId })
+  if (error) throw error
+  return data as string
 }
 
 export async function loadQuizCategories(clubId: string, subject: string): Promise<QuizCategory[]> {

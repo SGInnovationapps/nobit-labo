@@ -14,17 +14,18 @@ const today = '2026-12-09'
 const a = (o: Partial<Assignment>): Assignment => ({
   id: 'a1', title: 'Unit 5 単語チェック', subject: '英語', note: null, taskType: 'quiz', recurrence: 'none', startsOn: today,
   dueOn: today, estimatedMinutes: null, targetGrades: null, recipientIds: [], createdByRole: 'teacher', createdByName: '［講師名］', archivedAt: null,
-  quizCount: 10, quizCategory: null, quizAuto: false, ...o,
+  quizCount: 10, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, ...o,
 })
 const cell = (o: Partial<BoardCell>): BoardCell => ({
   taskId: 'a1', studentId: 's1', userTaskId: 'u1', taskDate: today, completedAt: null, seenAt: null, quizCorrect: null, quizTotal: null, ...o,
 })
 const s1 = { id: 's1', name: '生徒A', grade: 7 }
 
-test('種類の表示：完了報告・4択クイズ 10問・おまかせ', () => {
+test('種類の表示：完了報告・4択クイズ 10問・範囲', () => {
   assert.equal(typeLabel(a({ taskType: 'report', quizCount: null })), '完了報告')
   assert.equal(typeLabel(a({})), '4択クイズ 10問')
-  assert.equal(typeLabel(a({ quizAuto: true, quizCount: 5 })), '4択クイズ おまかせ 5問')
+  assert.equal(typeLabel(a({ quizAuto: true, quizCount: 5 })), '4択クイズ 範囲 5問')
+  assert.equal(typeLabel(a({ quizAuto: true, quizCount: 10, quizPassRate: 80 })), '4択クイズ 範囲 10問 合格8割')
 })
 
 test('進捗の表：クイズのマスは正解数（8/10）', () => {
@@ -47,18 +48,18 @@ test('assignment_board の答え：クイズの列を読む', () => {
 })
 
 test('課題のフォーム：クイズの問題の入れ方と、送る値', () => {
-  const d = { ...emptyAssignment(today), title: '単語', subject: '英語', taskType: 'quiz' as const }
+  const d = { ...emptyAssignment(today), title: '単語', subject: '英語', taskType: 'quiz' as const, quizSource: 'pick' as const }
   assert.match(validateAssignment(d, today).quiz ?? '', /1問以上/)
   const picked = { ...d, questions: [{ id: 'q1', body: 'x', source: 'bank' as const }, { id: 'c_1', body: 'y', source: 'club' as const }] }
   assert.equal(validateAssignment(picked, today).quiz, undefined)
   const pp = assignmentParams('c', picked, today)
   assert.equal(pp.p_task_type, 'quiz')
   assert.deepEqual(pp.p_question_ids, ['q1', 'c_1'])
-  const auto = { ...d, quizSource: 'auto' as const, quizCategory: 'Unit 5', quizTotal: '31' }
+  const auto = { ...d, quizSource: 'auto' as const, quizCategories: ['Unit 5'], quizTotal: '31' }
   assert.match(validateAssignment(auto, today).quiz ?? '', /1〜30/)
   const ap = assignmentParams('c', { ...auto, quizTotal: '5' }, today)
   assert.equal(ap.p_quiz_total, 5)
-  assert.equal(ap.p_quiz_category, 'Unit 5')
+  assert.deepEqual(ap.p_quiz_categories, ['Unit 5'])
   assert.equal('p_question_ids' in ap, false)
   // 完了報告では、クイズの引数を送らない（DB を反映する前でも出せるように）
   const rp = assignmentParams('c', { ...emptyAssignment(today), title: 'x' }, today)

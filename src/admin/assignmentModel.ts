@@ -33,6 +33,12 @@ export type Assignment = {
   quizCategory: string | null
   /** おまかせのクイズか（生徒が始めるときに問題を選ぶ）。false は問題を選んだクイズか完了報告 */
   quizAuto: boolean
+  /** 範囲指定のクイズの単元（複数）。null は前の段階の課題か、すべての単元 */
+  quizCategories: string[] | null
+  /** 範囲指定のクイズの出し方 */
+  quizOrder: QuizOrder | null
+  /** 合格ライン（％）。null はなし */
+  quizPassRate: number | null
 }
 
 export type BoardStudent = { id: string; name: string | null; grade: number | null }
@@ -83,6 +89,9 @@ export function parseBoard(raw: unknown): AssignmentBoard {
       quizCount: num(t.quiz_count),
       quizCategory: str(t.quiz_category),
       quizAuto: t.quiz_auto === true,
+      quizCategories: Array.isArray(t.quiz_categories) ? (t.quiz_categories as unknown[]).map(String) : null,
+      quizOrder: t.quiz_order === 'random' ? 'random' : t.quiz_order === 'missed_first' ? 'missed_first' : null,
+      quizPassRate: num(t.quiz_pass_rate),
     })),
     students: arr(r.students).map((s) => ({ id: String(s.id), name: str(s.name), grade: num(s.grade) })),
     cells: arr(r.cells).map((c) => ({
@@ -146,11 +155,21 @@ export function dueLabel(a: Pick<Assignment, 'dueOn' | 'recurrence'>): string {
   return a.dueOn ? md(a.dueOn) : 'なし'
 }
 
-/** 課題の種類の表示：「完了報告」「4択クイズ 10問」「4択クイズ おまかせ 5問」 */
-export function typeLabel(a: Pick<Assignment, 'taskType'> & Partial<Pick<Assignment, 'quizCount' | 'quizAuto'>>): string {
+/** 課題の種類の表示：「完了報告」「4択クイズ 10問」「4択クイズ 範囲 5問」「4択クイズ 範囲 10問 合格8割」 */
+export function typeLabel(a: Pick<Assignment, 'taskType'> & Partial<Pick<Assignment, 'quizCount' | 'quizAuto' | 'quizPassRate'>>): string {
   if (a.taskType !== 'quiz') return '完了報告'
-  if (a.quizCount == null) return '4択クイズ'
-  return `4択クイズ${a.quizAuto ? ' おまかせ' : ''} ${a.quizCount}問`
+  const pass = a.quizPassRate ? ` 合格${a.quizPassRate / 10}割` : ''
+  if (a.quizCount == null) return `4択クイズ${pass}`
+  return `4択クイズ${a.quizAuto ? ' 範囲' : ''} ${a.quizCount}問${pass}`
+}
+
+/** 範囲指定のクイズの単元の表示：「一次関数・確率」。3つを超えたら「一次関数・確率 ほか2」。なければ null */
+export function quizScopeLabel(a: Pick<Assignment, 'quizAuto' | 'quizCategory'> & Partial<Pick<Assignment, 'quizCategories'>>): string | null {
+  if (!a.quizAuto) return null
+  const cats = a.quizCategories ?? (a.quizCategory ? [a.quizCategory] : [])
+  if (cats.length === 0) return 'すべての単元'
+  if (cats.length <= 3) return cats.join('・')
+  return `${cats.slice(0, 2).join('・')} ほか${cats.length - 2}`
 }
 
 /** メモの1行目（ホームと同じ規則） */
@@ -234,8 +253,50 @@ export function timeLabel(iso: string): string {
 
 export type Audience = 'all' | 'grade' | 'pick'
 
-/** クイズの問題の出し方：選んだ問題（並びつき）か、おまかせ（単元と問題数） */
+/** クイズの問題の出し方：選んだ問題（並びつき）か、範囲指定（単元と問題数。生徒が始めるときに選ぶ） */
 export type QuizSource = 'pick' | 'auto'
+
+/** 範囲指定のクイズの出し方（仕様書 v2.0 12-1）：まちがえた問題を先に（初期値）／ランダム */
+export type QuizOrder = 'missed_first' | 'random'
+export const QUIZ_ORDERS: ReadonlyArray<{ value: QuizOrder; label: string }> = [
+  { value: 'missed_first', label: 'まちがえた問題を先に' },
+  { value: 'random', label: 'ランダム' },
+]
+
+/** 合格ライン（0 はなし）。届かなければ何度でもやり直せる */
+export const PASS_RATES: ReadonlyArray<{ value: 0 | 60 | 80; label: string }> = [
+  { value: 0, label: 'なし' },
+  { value: 60, label: '6割' },
+  { value: 80, label: '8割' },
+]
+
+/** 範囲指定の問題数の選択肢 */
+export const QUIZ_TOTALS = [5, 10, 20] as const
+
+/** 保存した範囲（quiz_ranges） */
+export type QuizRange = { id: string; name: string; subject: string; categories: string[] }
+export const RANGE_NAME_MAX = 40
+
+export function parseRanges(raw: unknown): QuizRange[] {
+  if (!Array.isArray(raw)) return []
+  return (raw as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    name: String(r.name ?? ''),
+    subject: String(r.subject ?? ''),
+    categories: Array.isArray(r.categories) ? (r.categories as unknown[]).map(String) : [],
+  }))
+}
+
+/** 範囲を選んだとき：単元を範囲のものにし、範囲の id を覚える */
+export function applyRange(d: AssignmentDraft, r: QuizRange): AssignmentDraft {
+  return { ...d, subject: r.subject, quizRangeId: r.id, quizCategories: [...r.categories] }
+}
+
+/** 単元を付け外しする。範囲から変えたら、範囲の id は外す（出した課題には単元の写しが残る） */
+export function toggleCategory(d: AssignmentDraft, category: string): AssignmentDraft {
+  const has = d.quizCategories.includes(category)
+  return { ...d, quizRangeId: null, quizCategories: has ? d.quizCategories.filter((c) => c !== category) : [...d.quizCategories, category] }
+}
 
 /** 選んだ問題（フォームに出す分） */
 export type PickedQuestion = { id: string; body: string; source: 'bank' | 'club' }
@@ -258,15 +319,21 @@ export type AssignmentDraft = {
   quizSource: QuizSource
   /** 選んだ問題（並びのまま）。問題の画面（19）で選ぶ */
   questions: PickedQuestion[]
-  /** おまかせの単元（'' はすべての単元）と問題数 */
-  quizCategory: string
+  /** 範囲指定の単元（空はすべての単元）と問題数 */
+  quizCategories: string[]
   quizTotal: string
+  /** 範囲から選んだときの範囲の id（単元を変えたら null） */
+  quizRangeId: string | null
+  quizOrder: QuizOrder
+  /** 合格ライン（0 はなし） */
+  quizPassRate: 0 | 60 | 80
 }
 
 export function emptyAssignment(today: string): AssignmentDraft {
   return {
     title: '', subject: '数学', note: '', audience: 'all', grades: [], studentIds: [], dueOn: today, recurrence: 'none', minutes: '',
-    taskType: 'report', quizSource: 'pick', questions: [], quizCategory: '', quizTotal: String(QUIZ_AUTO_DEFAULT),
+    taskType: 'report', quizSource: 'auto', questions: [], quizCategories: [], quizTotal: String(QUIZ_AUTO_DEFAULT),
+    quizRangeId: null, quizOrder: 'missed_first', quizPassRate: 0,
   }
 }
 
@@ -278,7 +345,7 @@ export type QuizPrefill =
 export function draftFromPrefill(today: string, p: QuizPrefill): AssignmentDraft {
   const d = emptyAssignment(today)
   if (p.source === 'pick') return { ...d, taskType: 'quiz', subject: p.subject, quizSource: 'pick', questions: p.questions.slice(0, QUIZ_MAX) }
-  return { ...d, taskType: 'quiz', subject: p.subject, quizSource: 'auto', quizCategory: p.category, quizTotal: String(p.total) }
+  return { ...d, taskType: 'quiz', subject: p.subject, quizSource: 'auto', quizCategories: p.category === '' ? [] : [p.category], quizTotal: String(p.total) }
 }
 
 export type AssignmentErrors = Partial<Record<'title' | 'note' | 'audience' | 'dueOn' | 'minutes' | 'quiz', string>>
@@ -326,8 +393,17 @@ export function assignmentParams(clubId: string, d: AssignmentDraft, today: stri
     // 完了報告では、クイズの引数を送らない（クイズの段階の DB を反映する前でも、完了報告は出せるように）
     ...(d.taskType === 'quiz'
       ? d.quizSource === 'pick'
-        ? { p_task_type: 'quiz', p_question_ids: d.questions.map((q) => q.id) }
-        : { p_task_type: 'quiz', p_quiz_category: d.quizCategory.trim() === '' ? null : d.quizCategory.trim(), p_quiz_total: Number(d.quizTotal.trim()) }
+        ? { p_task_type: 'quiz', p_question_ids: d.questions.map((q) => q.id), p_quiz_pass_rate: d.quizPassRate === 0 ? null : d.quizPassRate }
+        : {
+            p_task_type: 'quiz',
+            p_quiz_total: Number(d.quizTotal.trim()),
+            // 範囲から選んだままなら範囲の id を、単元を変えたら単元を送る（DB が範囲の単元を写す）
+            ...(d.quizRangeId
+              ? { p_quiz_range_id: d.quizRangeId }
+              : { p_quiz_categories: d.quizCategories.length === 0 ? null : d.quizCategories }),
+            p_quiz_order: d.quizOrder,
+            p_quiz_pass_rate: d.quizPassRate === 0 ? null : d.quizPassRate,
+          }
       : {}),
   }
 }

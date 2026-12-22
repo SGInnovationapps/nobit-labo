@@ -14,7 +14,7 @@ const today = '2026-12-08'
 const a = (o: Partial<Assignment>): Assignment => ({
   id: 'a1', title: '連立方程式 p.12', subject: '数学', note: null, taskType: 'report', recurrence: 'none', startsOn: '2026-12-07',
   dueOn: '2026-12-09', estimatedMinutes: null, targetGrades: null, recipientIds: [], createdByRole: 'teacher', createdByName: '［講師名］', archivedAt: null,
-  quizCount: null, quizCategory: null, quizAuto: false, ...o,
+  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, ...o,
 })
 const s1: BoardStudent = { id: 's1', name: '生徒A', grade: 7 }
 const s2: BoardStudent = { id: 's2', name: '生徒B', grade: 8 }

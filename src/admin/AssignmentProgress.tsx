@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { jstDate } from '../home/homeModel'
-import { loadAssignmentBoard, loadQuizResult, markAssignmentsSeen, orgWord } from './adminApi'
+import { createReviewQuiz, loadAssignmentBoard, loadQuizResult, markAssignmentsSeen, orgWord } from './adminApi'
 import type { Club } from './adminApi'
 import {
   cellView, columnCount, dueLabel, filterByGrade, gradeLabel, gradesPresent, hardestFirst, missedLabel, progressTasks, timeLabel, unseenDone,
@@ -26,6 +26,7 @@ type ViewProps = {
   quiz?: { task: Assignment; result: QuizResult | null; error: string | null } | null
   onOpenQuiz?: (a: Assignment) => void
   onCloseQuiz?: () => void
+  onReview?: (studentId: string) => Promise<boolean>
 }
 
 export function AssignmentProgressView(p: ViewProps) {
@@ -122,11 +123,11 @@ export function AssignmentProgressView(p: ViewProps) {
         </div>
       )}
 
-      {p.quiz && <QuizResultPanel quiz={p.quiz} onClose={() => p.onCloseQuiz?.()} />}
+      {p.quiz && <QuizResultPanel quiz={p.quiz} onClose={() => p.onCloseQuiz?.()} onReview={p.onReview} />}
 
       <p className="asg-legend adm-sub">
         <span><span className="num asg-time">17:05</span> 完了した時刻</span>
-        <span><span className="num asg-score">8/10</span> クイズの正解数（全問に答えたら完了）</span>
+        <span><span className="num asg-score">8/10</span> クイズの正解数（全問に答えたら完了。合格ラインがある課題は届いたら完了）</span>
         <span>空白　まだ</span>
         <span><span className="asg-overdue">期限切れ</span> 期限を過ぎて未完了</span>
         <span>—　出していない</span>
@@ -136,7 +137,15 @@ export function AssignmentProgressView(p: ViewProps) {
   )
 }
 
-function QuizResultPanel({ quiz, onClose }: { quiz: NonNullable<ViewProps['quiz']>; onClose: () => void }) {
+type ReviewState = { busyId: string | null; done: string[]; error: string | null }
+
+function QuizResultPanel({ quiz, onClose, onReview }: {
+  quiz: NonNullable<ViewProps['quiz']>
+  onClose: () => void
+  /** まちがえた問題だけで、その生徒に復習クイズを出す */
+  onReview?: (studentId: string) => Promise<boolean>
+}) {
+  const [review, setReview] = useState<ReviewState>({ busyId: null, done: [], error: null })
   const r = quiz.result
   const qs = r ? hardestFirst(r.questions) : []
   return (
@@ -174,7 +183,7 @@ function QuizResultPanel({ quiz, onClose }: { quiz: NonNullable<ViewProps['quiz'
           <table className="asg-list">
             <caption className="adm-sub">生徒ごとのまちがえた問題</caption>
             <thead>
-              <tr><th scope="col">生徒</th><th scope="col">正解数</th><th scope="col">まちがえた問題</th></tr>
+              <tr><th scope="col">生徒</th><th scope="col">正解数</th><th scope="col">まちがえた問題</th>{onReview && <th scope="col"><span className="sr-only">復習</span></th>}</tr>
             </thead>
             <tbody>
               {r.students.map((s) => (
@@ -182,10 +191,30 @@ function QuizResultPanel({ quiz, onClose }: { quiz: NonNullable<ViewProps['quiz'
                   <th scope="row">{s.name ?? '（表示名なし）'}</th>
                   <td><span className="num adm-strong">{s.correct}</span><span className="num">/{s.total}</span></td>
                   <td>{s.missed.length === 0 ? '全問正解' : s.missed.map((id) => missedLabel(id, r.questions)).join('、')}</td>
+                  {onReview && (
+                    <td className="asg-actions">
+                      {s.missed.length > 0 && (review.done.includes(s.id)
+                        ? <span className="adm-sub">出しました</span>
+                        : (
+                          <button type="button" className="btn btn-quiet" aria-label={`${s.name ?? '生徒'}に、まちがえた問題で復習クイズを出す`} disabled={review.busyId !== null} onClick={() => {
+                            setReview((x) => ({ ...x, busyId: s.id, error: null }))
+                            void onReview(s.id).then((ok) => setReview((x) => ({
+                              busyId: null,
+                              done: ok ? [...x.done, s.id] : x.done,
+                              error: ok ? null : '復習クイズを出せませんでした。通信を確認して、もう一度お試しください。',
+                            })))
+                          }}>
+                            {review.busyId === s.id ? '出しています…' : '復習を出す'}
+                          </button>
+                        ))}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
+          {review.error && <p className="error" role="alert">{review.error}</p>}
+          {onReview && <p className="adm-hint muted">「復習を出す」は、その生徒にだけ、まちがえた問題で新しいクイズを出します（期限は7日後）。</p>}
         </div>
       )}
     </section>
@@ -229,6 +258,18 @@ export default function AssignmentProgressPage({ club }: { club: Club }) {
     void load()
   }, [load])
 
+  async function onReview(a: Assignment, studentId: string): Promise<boolean> {
+    try {
+      await createReviewQuiz(a.id, studentId)
+      setNotice(`「${a.title} 復習」を出しました。生徒の課題の一覧に入ります。`)
+      await load()
+      return true
+    } catch (e) {
+      console.error(e)
+      return false
+    }
+  }
+
   async function onSeen(ids: string[]) {
     setBusy(true)
     setNotice(null)
@@ -268,6 +309,7 @@ export default function AssignmentProgressPage({ club }: { club: Club }) {
       quiz={quiz}
       onOpenQuiz={(a) => void openQuiz(a)}
       onCloseQuiz={() => setQuiz(null)}
+      onReview={quiz ? (studentId) => onReview(quiz.task, studentId) : undefined}
     />
   )
 }
