@@ -900,6 +900,10 @@ export async function removeIntervention(id: string): Promise<void> {
 // ---- 学習教室の講師の課題（仕様書 v1.9 11-2、画面11・18） ----
 
 export async function loadAssignmentBoard(clubId: string): Promise<AssignmentBoard> {
+  // くり返し配信の今日の分を先に作る（定期処理がまだでも、講師の画面に今日の分が出るように）。
+  // 予約・くり返しの段階の DB を反映する前は関数がないので、失敗しても表は読む
+  const sync = await supabase.rpc('sync_repeat_assignments', { p_club_id: clubId })
+  if (sync.error) console.warn(sync.error)
   const { data, error } = await supabase.rpc('assignment_board', { p_club_id: clubId })
   if (error) throw error
   return parseBoard(data)

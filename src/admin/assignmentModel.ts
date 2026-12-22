@@ -42,6 +42,11 @@ export type Assignment = {
   /** 添えた教材（仕様書 v2.0 12-2）。null はなし */
   materialId: string | null
   materialTitle: string | null
+  /** くり返し配信のひな形（仕様書 v2.0 12-3）：出す曜日（1=月〜7=日）と、期限は出した日から何日後か。ひな形でなければ null */
+  repeatWeekdays: number[] | null
+  repeatDueDays: number | null
+  /** くり返し配信で作った課題なら、そのひな形 */
+  repeatParentId: string | null
 }
 
 export type BoardStudent = { id: string; name: string | null; grade: number | null }
@@ -100,6 +105,9 @@ export function parseBoard(raw: unknown): AssignmentBoard {
       quizPassRate: num(t.quiz_pass_rate),
       materialId: str(t.material_id),
       materialTitle: str(t.material_title),
+      repeatWeekdays: Array.isArray(t.repeat_weekdays) ? (t.repeat_weekdays as unknown[]).map(Number) : null,
+      repeatDueDays: num(t.repeat_due_days),
+      repeatParentId: str(t.repeat_parent_id),
     })),
     students: arr(r.students).map((s) => ({ id: String(s.id), name: str(s.name), grade: num(s.grade) })),
     cells: arr(r.cells).map((c) => ({
@@ -125,6 +133,8 @@ function asTask(a: Assignment): AdminTask {
 }
 
 export function assignmentStatus(a: Assignment, today: string): TaskStatus {
+  // くり返し配信のひな形は、終える日（due_on）がなければ終えるまで配信中
+  if (isRepeatTemplate(a)) return taskStatus({ ...asTask(a), recurrence: 'weekly' }, today)
   return taskStatus(asTask(a), today)
 }
 
@@ -155,6 +165,34 @@ export function recipientsLabel(a: Pick<Assignment, 'recipientIds' | 'targetGrad
 const md = (date: string) => {
   const [, m, d] = date.split('-').map(Number)
   return `${m}/${String(d).padStart(2, '0')}`
+}
+
+/** 曜日（ISO 1=月〜7=日） */
+export const WEEKDAYS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 1, label: '月' }, { value: 2, label: '火' }, { value: 3, label: '水' }, { value: 4, label: '木' },
+  { value: 5, label: '金' }, { value: 6, label: '土' }, { value: 7, label: '日' },
+]
+
+/** くり返し配信のひな形か */
+export function isRepeatTemplate(a: Pick<Assignment, 'repeatWeekdays'>): boolean {
+  return Array.isArray(a.repeatWeekdays) && a.repeatWeekdays.length > 0
+}
+
+/** 「毎週 月・木」 */
+export function weekdaysLabel(days: ReadonlyArray<number>): string {
+  const names = WEEKDAYS.filter((w) => days.includes(w.value)).map((w) => w.label)
+  return names.length === 7 ? '毎日' : `毎週 ${names.join('・')}`
+}
+
+/** 期限の日数の表示：「その日のうち」「6日後」 */
+export function dueDaysLabel(n: number): string {
+  return n === 0 ? 'その日のうち' : `${n}日後`
+}
+
+/** ひな形の一覧の表示：「毎週 月・木に出す（期限は6日後）」 */
+export function repeatLabel(a: Pick<Assignment, 'repeatWeekdays' | 'repeatDueDays'>): string | null {
+  if (!a.repeatWeekdays || a.repeatWeekdays.length === 0) return null
+  return `${weekdaysLabel(a.repeatWeekdays)}に出す（期限は${dueDaysLabel(a.repeatDueDays ?? 0)}）`
 }
 
 /** 列の見出しの「期限 12/08」「期限 毎日」 */
@@ -275,6 +313,8 @@ export const OVERDUE_DAYS = 7
 export function progressTasks(list: ReadonlyArray<Assignment>, today: string): Assignment[] {
   const from = addDays(today, -OVERDUE_DAYS)
   return list.filter((a) => {
+    // くり返し配信のひな形は生徒に届かない（出した週ごとの課題が列になる）
+    if (isRepeatTemplate(a)) return false
     const st = assignmentStatus(a, today)
     if (st === 'active') return true
     return st === 'ended' && !a.archivedAt && a.dueOn !== null && a.dueOn >= from
@@ -366,13 +406,32 @@ export type AssignmentDraft = {
   quizPassRate: 0 | 60 | 80
   /** 添える教材（空はなし） */
   materialId: string
+  /** 配信（仕様書 v2.0 12-3）：今日から／配信日を決める（予約）／毎週くり返し出す */
+  delivery: Delivery
+  /** 配信日（予約）・くり返しを始める日 */
+  startsOn: string
+  repeatWeekdays: number[]
+  /** 期限は出した日から何日後か（0〜13） */
+  repeatDueDays: number
+  /** くり返しを終える日（空は終えるまで） */
+  repeatUntil: string
 }
+
+export type Delivery = 'now' | 'later' | 'repeat'
+export const DELIVERIES: ReadonlyArray<{ value: Delivery; label: string }> = [
+  { value: 'now', label: '今日から' },
+  { value: 'later', label: '配信日を決める' },
+  { value: 'repeat', label: '毎週くり返し出す' },
+]
+/** くり返し配信の期限の選択肢（出した日から） */
+export const REPEAT_DUE_DAYS: ReadonlyArray<number> = [0, 1, 2, 3, 4, 5, 6, 7, 13]
 
 export function emptyAssignment(today: string): AssignmentDraft {
   return {
     title: '', subject: '数学', note: '', audience: 'all', grades: [], studentIds: [], dueOn: today, recurrence: 'none', minutes: '',
     taskType: 'report', quizSource: 'auto', questions: [], quizCategories: [], quizTotal: String(QUIZ_AUTO_DEFAULT),
     quizRangeId: null, quizOrder: 'missed_first', quizPassRate: 0, materialId: '',
+    delivery: 'now', startsOn: today, repeatWeekdays: [], repeatDueDays: 6, repeatUntil: '',
   }
 }
 
@@ -387,7 +446,7 @@ export function draftFromPrefill(today: string, p: QuizPrefill): AssignmentDraft
   return { ...d, taskType: 'quiz', subject: p.subject, quizSource: 'auto', quizCategories: p.category === '' ? [] : [p.category], quizTotal: String(p.total) }
 }
 
-export type AssignmentErrors = Partial<Record<'title' | 'note' | 'audience' | 'dueOn' | 'minutes' | 'quiz', string>>
+export type AssignmentErrors = Partial<Record<'title' | 'note' | 'audience' | 'dueOn' | 'minutes' | 'quiz' | 'startsOn' | 'repeat', string>>
 
 export function validateAssignment(d: AssignmentDraft, today: string): AssignmentErrors {
   const e: AssignmentErrors = {}
@@ -397,8 +456,16 @@ export function validateAssignment(d: AssignmentDraft, today: string): Assignmen
   if ([...d.note].length > NOTE_MAX) e.note = `メモは${NOTE_MAX.toLocaleString('ja-JP')}字までです`
   if (d.audience === 'grade' && d.grades.length === 0) e.audience = '学年を選んでください'
   if (d.audience === 'pick' && d.studentIds.length === 0) e.audience = '生徒を選んでください'
-  if (d.dueOn !== '' && d.dueOn < today) e.dueOn = '期限は今日以降にしてください'
-  if (d.recurrence === 'none' && d.dueOn === '') e.dueOn = 'くり返さない課題には期限を入れてください'
+  if (d.delivery === 'repeat') {
+    if (d.repeatWeekdays.length === 0) e.repeat = '出す曜日を選んでください'
+    if (d.startsOn === '' || d.startsOn < today) e.startsOn = '始める日は今日以降にしてください'
+    else if (d.repeatUntil !== '' && d.repeatUntil < d.startsOn) e.repeat = '終える日は始める日より後にしてください'
+  } else {
+    const starts = d.delivery === 'later' ? d.startsOn : today
+    if (d.delivery === 'later' && (d.startsOn === '' || d.startsOn <= today)) e.startsOn = '配信日は明日以降にしてください（今日なら「今日から」）'
+    if (d.dueOn !== '' && d.dueOn < starts) e.dueOn = d.delivery === 'later' ? '期限は配信日以降にしてください' : '期限は今日以降にしてください'
+    if (d.recurrence === 'none' && d.dueOn === '') e.dueOn = 'くり返さない課題には期限を入れてください'
+  }
   if (d.minutes.trim() !== '') {
     const m = Number(d.minutes.trim())
     if (!Number.isInteger(m) || m < 1 || m > 600) e.minutes = '見込み時間は1〜600分の整数で入れてください'
@@ -423,14 +490,18 @@ export function assignmentParams(clubId: string, d: AssignmentDraft, today: stri
     p_title: d.title.trim(),
     p_subject: d.subject,
     p_note: d.note.trim() === '' ? null : d.note.trim(),
-    p_starts_on: today,
-    p_due_on: d.dueOn === '' ? null : d.dueOn,
-    p_recurrence: d.recurrence,
+    p_starts_on: d.delivery === 'now' ? today : d.startsOn,
+    p_due_on: d.delivery === 'repeat' || d.dueOn === '' ? null : d.dueOn,
+    p_recurrence: d.delivery === 'repeat' ? 'none' : d.recurrence,
     p_estimated_minutes: minutes,
     p_target_grades: d.audience === 'grade' ? [...d.grades].sort((a, b) => a - b) : null,
     p_student_ids: d.audience === 'pick' ? d.studentIds : null,
     // 教材を添えないときは送らない（教材の段階の DB を反映する前でも、課題は出せるように）
     ...(d.materialId === '' ? {} : { p_material_id: d.materialId }),
+    // くり返し配信のときだけ送る（予約・くり返しの段階の DB を反映する前でも、ふつうの課題は出せるように）
+    ...(d.delivery === 'repeat'
+      ? { p_repeat_weekdays: [...d.repeatWeekdays].sort((a, b) => a - b), p_repeat_due_days: d.repeatDueDays, p_repeat_until: d.repeatUntil === '' ? null : d.repeatUntil }
+      : {}),
     // 完了報告では、クイズの引数を送らない（クイズの段階の DB を反映する前でも、完了報告は出せるように）
     ...(d.taskType === 'quiz'
       ? d.quizSource === 'pick'
