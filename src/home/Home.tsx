@@ -21,7 +21,7 @@ import { TimerSheet } from './TimerSheet'
 import { TaskDetailSheet } from './TaskDetailSheet'
 import { MaterialViewer } from './MaterialViewer'
 import { WeekGoalPanel } from './WeekGoalPanel'
-import { newWeekNote, targetChangedNote } from './weekModel'
+import { newWeekNote, targetChangedNote, weekHeadline } from './weekModel'
 import {
   cancelStudyTimer, completeTask, markResumeSeen, loadHome, pauseFocusSession, recordStudyTag, resumeFocusSession,
   setStudyContent, setWeeklyTarget, startFocusSession, startStudyTimer, stopStudyTimer, applyRestTicket,
@@ -30,7 +30,7 @@ import type { CompleteResult, HomeData, StudyResult } from './homeApi'
 import type { HomeTask } from './homeModel'
 import type { OpenedMaterial } from './materialApi'
 import {
-  addDays, BAND_NOTE, buildWeek, homeStateOf, isNewSupport, nextMilestone, questsOf, RECORD_PREVIEW, recordsOpenFor, shortFirst, stateCheer, homeNobit, subjectGridCopy, tasksLeftLabel, ticketErrorMessage,
+  addDays, BAND_NOTE, buildWeek, dueShort, homeStateOf, isNewSupport, nextMilestone, questsOf, RECORD_PREVIEW, recordsOpenFor, shortFirst, stateCheer, homeNobit, subjectGridCopy, tasksLeftLabel, ticketErrorMessage,
   todayRecords, coinNote, gainedCoins, dateLabel, focusNote, questNote, shouldShowSheet, sheetLabel, sortTasks, timeLabel, visibleRecords,
   hasTaskDetail, noteFirstLine,
 } from './homeModel'
@@ -574,7 +574,7 @@ export function HomeView(p: HomeViewProps) {
               {t.assignedBy && <>　{t.assignedBy}</>}
               {t.material && <>　教材つき</>}
               {t.drill && <>　ドリル{t.drill.category ? `　${t.drill.category}` : ''}</>}
-              {t.estimatedMinutes != null && <>　見込み<span className="num">{t.estimatedMinutes}</span>分</>}
+              {t.estimatedMinutes != null && <>　<span className="nowrap">見込み<span className="num">{t.estimatedMinutes}</span>分</span></>}
               {!t.isFree && (t.rewardCoins ?? 0) > 0 && <Coin amount={t.rewardCoins ?? 0} className="task-coin" />}
             </span>
             {hasTaskDetail(t) ? (
@@ -585,6 +585,7 @@ export function HomeView(p: HomeViewProps) {
             ) : (
               <span className="task-title">{t.title}</span>
             )}
+            {!t.completedAt && dueShort(t.dueOn, data.today) && <span className="task-due">期限　{dueShort(t.dueOn, data.today)}</span>}
           </div>
           {t.completedAt ? (
             <span className="task-time num">{timeLabel(t.completedAt)}</span>
@@ -630,6 +631,20 @@ export function HomeView(p: HomeViewProps) {
   )
   const grid = subjectGridCopy(state)
 
+  // ホームの主役の数字「今週 ○／○日」（仕様書 v2.0 12-4）。連続日数はその横に小さく
+  const headline = data.week ? weekHeadline(data.week) : null
+  const weekNumber = headline && (
+    <p className="week-hero" aria-label={`今週の学習 ${headline.days}日、目標 ${headline.target}日${headline.achieved ? '、達成' : ''}`}>
+      <span className="week-hero-label" aria-hidden="true">今週</span>
+      <span className="num week-hero-days" aria-hidden="true">{headline.days}</span>
+      <span className="week-hero-of" aria-hidden="true">／<span className="num">{headline.target}</span>日</span>
+      {headline.achieved && <span className="week-hero-state" aria-hidden="true">達成</span>}
+    </p>
+  )
+  const streakSmall = <p className="week-hero-streak">連続 <span className="num">{data.streak.current}</span> 日</p>
+  // 未完了の課題がある日は、最上段に「今週の課題」（再開の日は、短いものから1つだけを下に出す）
+  const assignmentsOnTop = state !== 'resume' && openTasks.length > 0
+
   const recordList = (
     <section className="section" aria-labelledby="rec-h">
       <div className="today-head">
@@ -670,7 +685,7 @@ export function HomeView(p: HomeViewProps) {
       <header className="home-head">
         <p className="muted home-sub">{dateLabel(data.today)}　{clubName ?? ''}{displayName ? `　${displayName}` : ''}</p>
         <div className="home-head-side">
-          {(state === 'notyet' || state === 'recording') && (
+          {!headline && (state === 'notyet' || state === 'recording') && (
             <p className="home-streak">連続 <span className="num">{data.streak.current}</span> 日</p>
           )}
           <p className="home-wallet">
@@ -679,6 +694,15 @@ export function HomeView(p: HomeViewProps) {
           </p>
         </div>
       </header>
+
+      {headline && (state === 'notyet' || state === 'recording') && (
+        <div className="week-hero-row">
+          {weekNumber}
+          {streakSmall}
+        </div>
+      )}
+
+      {assignmentsOnTop && taskSection('今週の課題', openTasks)}
 
       {state === 'resume' ? (
         <section className="face face-art" aria-label="おかえり">
@@ -695,7 +719,14 @@ export function HomeView(p: HomeViewProps) {
             <p className="face-label">すべて完了</p>
             <h1 className="face-title is-small">今日のタスクは<br />完了！</h1>
             {cheerLine}
-            <p className="face-streak">連続 <span className="num">{data.streak.current}</span><span className="face-streak-unit">日</span></p>
+            {headline ? (
+              <div className="week-hero-row is-face">
+                {weekNumber}
+                {streakSmall}
+              </div>
+            ) : (
+              <p className="face-streak">連続 <span className="num">{data.streak.current}</span><span className="face-streak-unit">日</span></p>
+            )}
           </div>
           <Nobit mood="celebrate" className="face-nobit" />
         </section>
@@ -752,9 +783,7 @@ export function HomeView(p: HomeViewProps) {
       )}
       {p.notice && <p className="record-notice" role="status">{p.notice}</p>}
 
-      {state === 'resume'
-        ? taskSection('まずは短いものから', shortFirst(openTasks, 1), '見込み時間の短い順')
-        : taskSection('教室からの課題', openTasks)}
+      {state === 'resume' && taskSection('まずは短いものから', shortFirst(openTasks, 1), '見込み時間の短い順')}
 
       {state === 'resume' && (
         <>

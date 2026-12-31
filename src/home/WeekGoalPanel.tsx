@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Coin } from './Coin'
 import { IconNext } from './HomeIcons'
 import {
-  previousRewardNote, subjectQuestProgress, WEEK_TARGET_OPTIONS, WEEKLY_QUEST_COINS, WEEKLY_QUEST_DAYS, weekGoalNote,
+  previousRewardNote, rewardSourceLabel, subjectQuestProgress, weekAssignmentsProgress, WEEK_TARGET_OPTIONS, WEEKLY_QUEST_COINS, WEEKLY_QUEST_DAYS, weekGoalNote,
 } from './weekModel'
 import type { WeekInfo } from './weekModel'
 
@@ -18,6 +18,7 @@ type Props = {
 
 /**
  * 今週の目標（月〜日）：学習した日 / 目標の日数を数字で。達成した週は、ごほうびのガチャ1回。
+ * 今週の課題を全部終えた週も、ごほうびのガチャ1回（仕様書 v2.0 12-4。両方でも1週1回）。
  * ウィークリークエスト「同じ教科を週3日」も、ここに並べる。届かない週でも責めない
  */
 export function WeekGoalPanel({ info, busy, error, notice, onSetTarget, onReward }: Props) {
@@ -25,6 +26,7 @@ export function WeekGoalPanel({ info, busy, error, notice, onSetTarget, onReward
   const days = info.studyDates.length
   const ratio = Math.min(1, days / info.targetDays)
   const quest = subjectQuestProgress(info)
+  const asg = weekAssignmentsProgress(info)
   const prev = previousRewardNote(info)
   const changed = info.nextTargetDays !== info.targetDays
 
@@ -46,12 +48,20 @@ export function WeekGoalPanel({ info, busy, error, notice, onSetTarget, onReward
       {info.rewardAvailable && onReward && (
         <button type="button" className="gacha-row is-filled" onClick={onReward}>
           <span>ごほうびのガチャを引く</span>
-          <small>週の目標　1回</small>
+          <small>{rewardSourceLabel(info)}</small>
           <IconNext />
         </button>
       )}
 
       <ul className="quest-list week-quest" aria-label="ウィークリークエスト">
+        {asg && (
+          <li className={asg.achieved ? 'quest is-done' : 'quest'}>
+            <span className="quest-label">今週の課題を全部終える</span>
+            <span className="quest-progress num">{asg.done} / {asg.total}</span>
+            <span className="quest-coins week-quest-reward">ガチャ</span>
+            <span className="quest-state">{asg.achieved ? '達成' : '未達成'}</span>
+          </li>
+        )}
         <li className={quest.done ? 'quest is-done' : 'quest'}>
           <span className="quest-label">
             同じ教科を週{WEEKLY_QUEST_DAYS}日

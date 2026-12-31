@@ -446,6 +446,19 @@ export function subjectGridCopy(state: HomeState): { title: string; sub: string 
   return { title: '勉強した教科を、タップ', sub: '1タップで、今日の記録になります。何をしたかは、あとから書けます。' }
 }
 
+/**
+ * 課題の行に出す期限（仕様書 v2.0 12-4）：今日・明日は言葉で、それより先は「12/24（木）まで」。
+ * 期限がなければ null
+ */
+export function dueShort(dueOn: string | null | undefined, today: string): string | null {
+  if (!dueOn) return null
+  if (dueOn === today) return '今日まで'
+  if (dueOn === addDays(today, 1)) return '明日まで'
+  const [y, m, d] = dueOn.split('-').map(Number)
+  const w = '日月火水木金土'[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
+  return `${m}/${d}（${w}）まで`
+}
+
 /** 教室からの課題の見出しの右に出す、残りの数（なければ null）。状態は文字でも示す */
 export function tasksLeftLabel(tasks: ReadonlyArray<HomeTask>): { left: number; allDone: boolean } | null {
   if (tasks.length === 0) return null
