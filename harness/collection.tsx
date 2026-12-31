@@ -11,7 +11,7 @@ import { buildBand } from '../src/home/homeModel'
 
 // 景品はマイグレーションから読む（画面と DB の過不足が見える）
 import gachaSql from '../supabase/migrations/20261010180000_gacha.sql?raw'
-import moreSql from '../supabase/migrations/20261231100000_collection_items.sql?raw'
+import moreSql from '../supabase/migrations/20261231110000_collection_items.sql?raw'
 const items: ItemDef[] = [...(gachaSql + moreSql).matchAll(/\('(\w+)',\s*'([^']+)',\s*'(pose|title|background|decoration|badge)',\s*'(\w+)',\s*(\d+)\)/g)]
   .map(([, id, name, category, rarity, n]) => ({ id, code: id, name, category, rarity, sortOrder: Number(n) }) as ItemDef)
 const own = (ids: string[], on: string[]) => ids.map((itemId, i) => ({ itemId, acquiredAt: `2026-10-${String(9 - (i % 8)).padStart(2, '0')}T01:00:00Z`, equipped: on.includes(itemId) }))
