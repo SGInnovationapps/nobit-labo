@@ -72,7 +72,7 @@ test('課題に添える：教材を選んだときだけ p_material_id を送�
 const a = (o: Partial<Assignment>): Assignment => ({
   id: 'a1', title: 'まとめを読む', subject: '数学', note: null, taskType: 'report', recurrence: 'none', startsOn: today,
   dueOn: '2026-12-24', estimatedMinutes: null, targetGrades: null, recipientIds: [], createdByRole: 'teacher', createdByName: '［講師名］', archivedAt: null,
-  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, materialId: 'm', materialTitle: '一次関数のまとめ', ...o,
+  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, materialId: 'm', materialTitle: '一次関数のまとめ', repeatWeekdays: null, repeatDueDays: null, repeatParentId: null, ...o,
 })
 const s1: BoardStudent = { id: 's1', name: '生徒A', grade: 8 }
 const s2: BoardStudent = { id: 's2', name: '生徒B', grade: 8 }

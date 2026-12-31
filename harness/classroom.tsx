@@ -2,6 +2,7 @@
 // npx vite → /harness/classroom.html#assignments ・ #progress ・ #detail ・ #admins
 // 4択クイズ（D）：#assignments_quiz ・ #progress_quiz ・ #questions ・ #detail_quiz ・ #quiz_play ・ #quiz_result
 // 範囲指定クイズ（v2.0 12-1）：#assignments_range ・ #progress_review ・ #quiz_retry ・ #quiz_passed
+// 予約・くり返し配信（v2.0 12-3）：#assignments で「毎週くり返し出す」を押す（一覧にひな形「週の計算ドリル」）
 // PDF 教材（v2.0 12-2）：#materials ・ #assignments_material ・ #progress_material ・ #detail_material ・ #material_view
 //   （#material_view は harness/sample-material.pdf を開く。リポジトリには入れないので、画面の確認のときに置く）
 import { createRoot } from 'react-dom/client'
@@ -30,7 +31,7 @@ const students = 'ABCDEFGHIJ'.split('').map((c, i) => ({ id: `s${c}`, name: `生
 const task = (o: Partial<Assignment> & { id: string; title: string }): Assignment => ({
   subject: '数学', note: null, taskType: 'report', recurrence: 'none', startsOn: '2026-12-05', dueOn: today, estimatedMinutes: null,
   targetGrades: null, recipientIds: [], createdByRole: 'teacher', createdByName: '［講師名］', archivedAt: null,
-  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, materialId: null, materialTitle: null, ...o,
+  quizCount: null, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, materialId: null, materialTitle: null, repeatWeekdays: null, repeatDueDays: null, repeatParentId: null, ...o,
 })
 const tasks: Assignment[] = [
   task({ id: 't1', title: '連立方程式 p.12', targetGrades: [7, 8], dueOn: '2026-12-08', materialId: 'm1', materialTitle: '連立方程式のまとめ' }),
@@ -41,6 +42,8 @@ const tasks: Assignment[] = [
   task({ id: 't5', title: '三大改革 年表', subject: '社会', dueOn: '2026-12-04' }),
   task({ id: 't6', title: '計算ドリル 1ページ', recurrence: 'weekdays', dueOn: null, recipientIds: ['sA', 'sC', 'sH'] }),
   task({ id: 't7', title: '期末の範囲表', subject: '国語', startsOn: '2026-12-10', dueOn: '2026-12-12' }),
+  task({ id: 't9', title: '週の計算ドリル', startsOn: '2026-12-01', dueOn: null, repeatWeekdays: [1, 4], repeatDueDays: 6 }),
+  task({ id: 't10', title: '週の計算ドリル 12/07', startsOn: '2026-12-07', dueOn: '2026-12-13', repeatParentId: 't9' }),
 ]
 const times = ['20:22', '18:10', '21:10', '19:37', '15:47', '18:22', '15:13', '20:03', '17:53', '16:31']
 const cells: BoardCell[] = []

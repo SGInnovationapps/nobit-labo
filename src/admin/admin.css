@@ -462,3 +462,9 @@ select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .asg-opened-inline { display: inline; }
 .mat-list .asg-actions .btn { display: inline-flex; vertical-align: middle; }
 .mat-list .asg-actions .adm-confirm { margin: 0 0 4px; }
+
+/* 課題のフォームの配信（仕様書 v2.0 12-3） */
+.asg-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.asg-minutes { max-width: 220px; }
+.asg-repeat { color: var(--ink); font-weight: 700; }
+@media (max-width: 720px) { .asg-grid-two { grid-template-columns: 1fr; } .asg-minutes { max-width: none; } }

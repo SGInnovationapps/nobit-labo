@@ -14,7 +14,7 @@ const today = '2026-12-09'
 const a = (o: Partial<Assignment>): Assignment => ({
   id: 'a1', title: 'Unit 5 単語チェック', subject: '英語', note: null, taskType: 'quiz', recurrence: 'none', startsOn: today,
   dueOn: today, estimatedMinutes: null, targetGrades: null, recipientIds: [], createdByRole: 'teacher', createdByName: '［講師名］', archivedAt: null,
-  quizCount: 10, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, materialId: null, materialTitle: null, ...o,
+  quizCount: 10, quizCategory: null, quizAuto: false, quizCategories: null, quizOrder: null, quizPassRate: null, materialId: null, materialTitle: null, repeatWeekdays: null, repeatDueDays: null, repeatParentId: null, ...o,
 })
 const cell = (o: Partial<BoardCell>): BoardCell => ({
   taskId: 'a1', studentId: 's1', userTaskId: 'u1', taskDate: today, completedAt: null, seenAt: null, quizCorrect: null, quizTotal: null, ...o,
