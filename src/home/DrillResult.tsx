@@ -8,7 +8,8 @@ type Props = {
   recorded: DrillRecorded | null
   busy: boolean
   error: string | null
-  onAgain: () => void
+  /** 続けて出せる問題がないときは null（「もう10問」を出さない） */
+  onAgain: (() => void) | null
   onClose: () => void
 }
 
@@ -62,8 +63,8 @@ export function DrillResult({ summary, recorded, busy, error, onAgain, onClose }
       )}
 
       <div className="actions">
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={onAgain}>もう10問</button>
-        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>ホームにもどる</button>
+        {onAgain && <button type="button" className="btn btn-primary" disabled={busy} onClick={onAgain}>もう10問</button>}
+        <button type="button" className={onAgain ? 'btn btn-secondary' : 'btn btn-primary'} disabled={busy} onClick={onClose}>ホームにもどる</button>
       </div>
     </div>
   )

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  DRILL_TOTAL, drillErrorMessage, initialGradeMax, isDrillSubject, markedParts, modeLabel, progressLabel,
+  canPlayAgain, DRILL_TOTAL, drillErrorMessage, initialGradeMax, isDrillSubject, markedParts, modeLabel, progressLabel,
   recordedNote, resultCheer, sortUnits, unitLevel, unitState,
 } from '../src/home/drillModel.ts'
 import type { DrillUnit } from '../src/home/drillModel.ts'
@@ -117,4 +117,12 @@ test('markedParts: 下線以外のタグらしい文字は、そのまま文字�
   assert.deepEqual(markedParts('a < b と <script>alert(1)</script>'), [
     { text: 'a < b と <script>alert(1)</script>', underline: false },
   ])
+})
+
+test('canPlayAgain: まちがえた問題は、残りがなければ「もう10問」を出さない', () => {
+  assert.equal(canPlayAgain('wrong', 0), false)
+  assert.equal(canPlayAgain('wrong', 2), true)
+  assert.equal(canPlayAgain('wrong', null), true)
+  assert.equal(canPlayAgain('mixed', null), true)
+  assert.equal(canPlayAgain('unit', null), true)
 })

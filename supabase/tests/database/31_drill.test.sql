@@ -1,6 +1,6 @@
 -- ドリル（ラボドリの統合）：問題バンク・出題・採点・学習の記録への結びつけ
 begin;
-select plan(62);
+select plan(66);
 
 -- 問題バンクは本番のデータ（マイグレーションの 20261016160000_questions.sql）が入っているので、
 -- このテストの中だけ空にしてから始める（begin 〜 rollback の中なので、データは残る）
@@ -266,6 +266,28 @@ select is((select count(*)::int from public.study_records
   'タスクの完了が記録になるので、教科の記録は作らない');
 select is((select completed_count::int from public.daily_activity
             where student_id = '00000000-0000-0000-0000-00000000d101'), 2, '記録の数はタスクの分だけ増える');
+reset role;
+
+------------------------------------------------------------------------------
+-- 9-2. 学年より上の単元のドリルのタスク：中2 の生徒にも、中3 の単元を出して完了できる
+------------------------------------------------------------------------------
+insert into public.questions (id, subject, grade, category, body, answer, distractors)
+values ('g3_only', '英語', 3, '関係代名詞', '問', 'あ', array['い','う','え']);
+insert into public.tasks (id, club_id, title, subject, kind, recurrence, starts_on, drill_subject, drill_category, drill_total) values
+  ('22222222-2222-2222-2222-22222222d102', '11111111-1111-1111-1111-11111111d101', '英語 ドリル', '英語', 'assigned', 'none', private.jst_today(), '英語', '関係代名詞', 1);
+set local role authenticated;
+do $$ begin perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000d101"}', true); end $$;
+do $$ begin perform public.sync_today_tasks(); end $$;
+select throws_ok($$select public.start_drill('英語', 'unit', '関係代名詞', 2::smallint, 10::smallint)$$, 'P0001', 'no_questions',
+  '自分で選ぶドリルは、これまでどおり選んだ範囲で絞る');
+select is((public.start_drill('英語', 'mixed', null, 2::smallint, 10::smallint,
+            (select id from public.user_tasks where task_id = '22222222-2222-2222-2222-22222222d102')) -> 'question' ->> 'id'),
+  'g3_only', '単元を決めたタスクは、学年より上の単元でも出題する');
+select is((select grade_max::int from public.drill_sessions
+            where student_id = '00000000-0000-0000-0000-00000000d101' and not finished), 3, '出題の範囲は中3まで');
+select pg_temp.play((select id from public.drill_sessions where student_id = '00000000-0000-0000-0000-00000000d101' and not finished), 1, 1);
+select ok((select completed_at from public.user_tasks where task_id = '22222222-2222-2222-2222-22222222d102') is not null,
+  '解き終えるとタスクが完了する');
 reset role;
 
 ------------------------------------------------------------------------------
