@@ -683,7 +683,7 @@ export function HomeView(p: HomeViewProps) {
   return (
     <div className="home">
       <header className="home-head">
-        <p className="muted home-sub">{dateLabel(data.today)}　{clubName ?? ''}{displayName ? `　${displayName}` : ''}</p>
+        <p className="muted home-sub">{dateLabel(data.today)}　{clubName ?? ''}{displayName ? `　${displayName}` : ''}{data.look?.title && <span className="home-title">{data.look.title}</span>}</p>
         <div className="home-head-side">
           {!headline && (state === 'notyet' || state === 'recording') && (
             <p className="home-streak">連続 <span className="num">{data.streak.current}</span> 日</p>
@@ -731,7 +731,7 @@ export function HomeView(p: HomeViewProps) {
           <Nobit mood="celebrate" className="face-nobit" />
         </section>
       ) : nobit ? (
-        <NobitSay mood={nobit.mood} lines={nobit.lines} hop={nobit.mood === 'happy' && p.justRecorded != null} />
+        <NobitSay mood={nobit.mood} lines={nobit.lines} background={data.look?.background ?? null} hop={nobit.mood === 'happy' && p.justRecorded != null} />
       ) : (
         cheerLine
       )}

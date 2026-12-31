@@ -4,19 +4,18 @@ import { CollectionView } from '../src/home/Collection'
 import { ContactSettingView } from '../src/home/ContactSetting'
 import type { CollectionData, GachaResult } from '../src/home/collectionApi'
 import type { ItemDef } from '../src/home/collectionModel'
+import { MyCard } from '../src/home/MyCard'
+import { POSE_CODES } from '../src/home/collectionModel'
 import { CompletionSheet } from '../src/home/CompletionSheet'
 import { buildBand } from '../src/home/homeModel'
 
-const items: ItemDef[] = [
-  ['title_first_step', 'はじめの一歩', 'title', 'normal'], ['title_steady', 'コツコツ見習い', 'title', 'normal'],
-  ['title_note_friend', 'ノートの友', 'title', 'normal'], ['title_morning_pen', '朝のペンさばき', 'title', 'rare'],
-  ['title_idea', 'ひらめき上手', 'title', 'rare'], ['title_partner', 'ノビットの相棒', 'title', 'super_rare'],
-  ['bg_mint_morning', 'ミント色の朝', 'background', 'normal'], ['bg_pale_sky', 'うすい空', 'background', 'normal'],
-  ['bg_sunset_note', '夕やけのノート', 'background', 'rare'], ['bg_violet_dawn', '夜明けの紫', 'background', 'super_rare'],
-  ['deco_thin_frame', '細い線のふち', 'decoration', 'normal'], ['deco_double_frame', '二重のふち', 'decoration', 'rare'],
-  ['badge_first_draw', 'ガチャ初引き', 'badge', 'normal'], ['badge_collector', 'コレクター見習い', 'badge', 'rare'],
-  ['badge_beginning', 'はじまりの札', 'badge', 'super_rare'],
-].map(([id, name, category, rarity], i) => ({ id, name, category, rarity, sortOrder: i }) as ItemDef)
+// 景品はマイグレーションから読む（画面と DB の過不足が見える）
+import gachaSql from '../supabase/migrations/20261010180000_gacha.sql?raw'
+import moreSql from '../supabase/migrations/20261231110000_collection_items.sql?raw'
+const items: ItemDef[] = [...(gachaSql + moreSql).matchAll(/\('(\w+)',\s*'([^']+)',\s*'(pose|title|background|decoration|badge)',\s*'(\w+)',\s*(\d+)\)/g)]
+  .map(([, id, name, category, rarity, n]) => ({ id, code: id, name, category, rarity, sortOrder: Number(n) }) as ItemDef)
+const own = (ids: string[], on: string[]) => ids.map((itemId, i) => ({ itemId, acquiredAt: `2026-10-${String(9 - (i % 8)).padStart(2, '0')}T01:00:00Z`, equipped: on.includes(itemId) }))
+const many = own(['pose_wave', 'pose_study', 'pose_star', 'pose_smile', 'pose_commute', 'bg_sunset_note', 'bg_starry', 'bg_blackboard', 'bg_pale_sky', 'deco_sprout', 'deco_tape', 'deco_star', 'title_first_step', 'title_landing', 'title_partner', 'badge_first_draw'], ['pose_star', 'bg_starry', 'deco_star', 'title_partner'])
 
 const base: CollectionData = {
   streak: { current: 12, longest: 21 }, coins: 240, items,
@@ -37,10 +36,11 @@ const base: CollectionData = {
     { code: 'mission_join', name: 'クラブミッション参加', category: 'event', rarity: 'normal', goal: 1, condition: 'クラブミッションに初めて参加する', earnedOn: null, progress: 0 },
   ],
 }
+const everything = own(items.map((i) => i.id), [])
 const none = { ...base, owned: [], recordsToday: 0, badges: base.badges.map((b) => ({ ...b, earnedOn: null, progress: 0 })) }
 const props = {
   displayName: '表示名', grade: 8, error: null, gachaOpen: false, result: null, equipped: false, busy: false, gachaError: null,
-  onOpenGacha() {}, onCloseGacha() {}, onDraw() {}, onEquip() {}, onEquipOwned() {}, onTab() {},
+  onOpenGacha() {}, onCloseGacha() {}, onDraw() {}, onEquip() {}, onEquipOwned() {}, onTab() {}, onOpenExtra() {}, onDrawExtra() {},
 }
 const res = (o: Partial<GachaResult>): GachaResult => ({
   itemId: 'x', name: 'ひらめき上手', category: 'title', rarity: 'rare', duplicate: false, coinsGranted: 0, drawnAt: '2026-10-10T01:00:00Z', ...o,
@@ -48,6 +48,19 @@ const res = (o: Partial<GachaResult>): GachaResult => ({
 const cells = buildBand([{ date: '2026-10-08', count: 2 }, { date: '2026-10-09', count: 3 }], '2026-10-09', 14, [])
 const screens: Record<string, JSX.Element> = {
   sheet_badge: <CompletionSheet label="バッジ獲得" title="数学を記録" completedAt="2026-10-09T08:05:00Z" cells={cells} currentDays={4} completedToday={2} badges={['数学のはじめて']} onClose={() => {}} />,
+  many: <CollectionView {...props} data={{ ...base, owned: many }} />,
+  tab_bg: <CollectionView {...props} data={{ ...base, owned: many }} initialTab="background" />,
+  tab_deco: <CollectionView {...props} data={{ ...base, owned: many }} initialTab="decoration" />,
+  tab_title: <CollectionView {...props} data={{ ...base, owned: many }} initialTab="title" />,
+  tab_badge: <CollectionView {...props} data={{ ...base, owned: many }} initialTab="badge" />,
+  tryon: <CollectionView {...props} data={{ ...base, owned: many }} openItem="bg_sunset_note" />,
+  win_pose: <CollectionView {...props} data={base} gachaOpen result={res({ itemId: 'pose_gift', name: 'とびだすプレゼント', category: 'pose', rarity: 'super_rare' })} />,
+  win_bg: <CollectionView {...props} data={base} gachaOpen result={res({ itemId: 'bg_library', name: '図書室の午後', category: 'background' })} />,
+  cards: <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 350px)', gap: 12 }}>
+    {items.filter((i) => i.category === 'background').map((b, n) => <MyCard key={b.id} look={{ background: b.code, decoration: items.filter((i) => i.category === 'decoration')[n].code, pose: POSE_CODES[n + 6], title: items.filter((i) => i.category === 'title')[n * 2].name }} name="表示名" grade="中2" streakDays={12} />)}
+  </div>,
+  all_pose: <CollectionView {...props} data={{ ...base, owned: everything }} />,
+  all_deco: <CollectionView {...props} data={{ ...base, owned: everything }} initialTab="decoration" />,
   ready: <CollectionView {...props} data={base} footer={<ContactSettingView allowed onChange={() => {}} busy={false} error={null} />} />,
   contact_off: <CollectionView {...props} data={base} footer={<ContactSettingView allowed={false} onChange={() => {}} busy={false} error={null} />} />,
   norecord: <CollectionView {...props} data={{ ...base, recordsToday: 0 }} />,

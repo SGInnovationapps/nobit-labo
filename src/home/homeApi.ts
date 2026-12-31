@@ -39,6 +39,8 @@ export type HomeData = {
   tickets: TicketInfo | null
   /** 週の学習目標とウィークリークエスト（読めなかったときは null） */
   week: WeekInfo | null
+  /** 設定中の背景（code）と称号（名前）。ホームのノビットのうしろと、名前の横に出す */
+  look?: { background: string | null; title: string | null }
 }
 
 export type CompleteResult = {
@@ -99,7 +101,7 @@ export async function loadHome(clubId: string): Promise<HomeData> {
   const monthStart = `${today.slice(0, 7)}-01`
   const activityFrom = monthStart < addDays(today, -29) ? monthStart : addDays(today, -29)
 
-  const [tasksRes, streakRes, activityRes, clubRes, supportRes, coinRes, timerRes, eventRes, badgeRes, tagRes, timerDoneRes, ticketRes, usesRes, daysRes, gachaRes, weekRes, infoRes] = await Promise.all([
+  const [tasksRes, streakRes, activityRes, clubRes, supportRes, coinRes, timerRes, eventRes, badgeRes, tagRes, timerDoneRes, ticketRes, usesRes, daysRes, gachaRes, weekRes, infoRes, lookRes] = await Promise.all([
     supabase
       .from('user_tasks')
       .select('id, completed_at, tasks(*)')
@@ -127,6 +129,8 @@ export async function loadHome(clubId: string): Promise<HomeData> {
     supabase.rpc('my_week'),
     // 講師の課題の出した人・メモ・「見た」（v1.9。まだない DB でも、ホームは出す）
     supabase.rpc('my_assignment_info'),
+    // 設定中の背景・称号。読めなくても、ホームは出す
+    supabase.from('user_items').select('category, items(code, name)').eq('equipped', true).in('category', ['background', 'title']),
   ])
   if (eventRes.error) throw eventRes.error
   if (tasksRes.error) throw tasksRes.error
@@ -198,6 +202,7 @@ export async function loadHome(clubId: string): Promise<HomeData> {
     gachaDrawnToday: (gachaRes.data ?? []).length > 0,
     tickets: ticketOf(ticketRes.data),
     week: weekRes.error ? null : parseWeek(weekRes.data),
+    look: lookOf(lookRes.error ? [] : lookRes.data),
     support: supportRes.data?.[0]
       ? {
           body: supportRes.data[0].body as string,
@@ -207,6 +212,16 @@ export async function loadHome(clubId: string): Promise<HomeData> {
         }
       : null,
   }
+}
+
+function lookOf(rows: unknown): NonNullable<HomeData['look']> {
+  type Item = { code: string; name: string }
+  const list = (rows ?? []) as Array<{ category: string; items: Item | Item[] | null }>
+  const of = (category: string): Item | null => {
+    const v = list.find((r) => r.category === category)?.items ?? null
+    return Array.isArray(v) ? (v[0] ?? null) : v
+  }
+  return { background: of('background')?.code ?? null, title: of('title')?.name ?? null }
 }
 
 function ticketOf(d: unknown): TicketInfo | null {
