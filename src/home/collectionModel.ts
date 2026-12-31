@@ -1,12 +1,13 @@
 // コレクション（04）とガチャ（05）の表示ロジック。画面にも通信にも依存しない純粋な関数。
 
-export type Category = 'title' | 'background' | 'decoration' | 'badge'
+export type Category = 'pose' | 'title' | 'background' | 'decoration' | 'badge'
 export type Rarity = 'normal' | 'rare' | 'super_rare'
 
 export const CATEGORIES: ReadonlyArray<{ key: Category; label: string }> = [
-  { key: 'title', label: '称号' },
+  { key: 'pose', label: 'すがた' },
   { key: 'background', label: '背景' },
   { key: 'decoration', label: '装飾' },
+  { key: 'title', label: '称号' },
   { key: 'badge', label: 'ガチャ限定バッジ' },
 ]
 
@@ -22,21 +23,22 @@ export function capsuleColor(rarity: Rarity): { top: string; glow: string } {
   return { top: '#38cda1', glow: 'rgba(56, 205, 161, 0.55)' }
 }
 
-export type ItemDef = { id: string; name: string; category: Category; rarity: Rarity; sortOrder: number }
+export type ItemDef = { id: string; code: string; name: string; category: Category; rarity: Rarity; sortOrder: number }
 export type OwnedItem = { itemId: string; acquiredAt: string; equipped: boolean }
 
 export type CollectionGroup = {
   key: Category
   label: string
   total: number
-  owned: { id: string; name: string; rarity: Rarity; acquiredAt: string; equipped: boolean }[]
-  /** 未獲得の数 */
-  missing: number
+  owned: OwnedView[]
+  /** 未獲得のもの（名前は画面に出さない）。レアリティの低い順 */
+  locked: ItemDef[]
 }
+export type OwnedView = { id: string; code: string; category: Category; name: string; rarity: Rarity; acquiredAt: string; equipped: boolean }
 
 const RARITY_ORDER: Record<Rarity, number> = { super_rare: 0, rare: 1, normal: 2 }
 
-/** カテゴリごとの所持と未獲得の数。所持は、レアリティの高い順、同じなら新しい順 */
+/** カテゴリごとの所持と未獲得。所持は、レアリティの高い順、同じなら新しい順 */
 export function groupCollection(items: ReadonlyArray<ItemDef>, owned: ReadonlyArray<OwnedItem>): CollectionGroup[] {
   const ownedMap = new Map(owned.map((o) => [o.itemId, o]))
   return CATEGORIES.map(({ key, label }) => {
@@ -45,17 +47,49 @@ export function groupCollection(items: ReadonlyArray<ItemDef>, owned: ReadonlyAr
       .filter((d) => ownedMap.has(d.id))
       .map((d) => {
         const o = ownedMap.get(d.id)!
-        return { id: d.id, name: d.name, rarity: d.rarity, acquiredAt: o.acquiredAt, equipped: o.equipped }
+        return { id: d.id, code: d.code, category: key, name: d.name, rarity: d.rarity, acquiredAt: o.acquiredAt, equipped: o.equipped }
       })
       .sort((a, b) => RARITY_ORDER[a.rarity] - RARITY_ORDER[b.rarity] || b.acquiredAt.localeCompare(a.acquiredAt))
-    return { key, label, total: defs.length, owned: mine, missing: defs.length - mine.length }
+    const locked = defs
+      .filter((d) => !ownedMap.has(d.id))
+      .sort((a, b) => RARITY_ORDER[b.rarity] - RARITY_ORDER[a.rarity] || a.sortOrder - b.sortOrder)
+    return { key, label, total: defs.length, owned: mine, locked }
   })
 }
 
-/** 設定中の称号の名前（なければ null） */
-export function equippedTitle(items: ReadonlyArray<ItemDef>, owned: ReadonlyArray<OwnedItem>): string | null {
-  const o = owned.find((x) => x.equipped && items.find((i) => i.id === x.itemId)?.category === 'title')
-  return o ? (items.find((i) => i.id === o.itemId)?.name ?? null) : null
+/** 未獲得の数を、レアリティごとに（0 の段は出さない） */
+export function lockedByRarity(locked: ReadonlyArray<ItemDef>): { rarity: Rarity; count: number }[] {
+  return (['normal', 'rare', 'super_rare'] as const)
+    .map((rarity) => ({ rarity, count: locked.filter((d) => d.rarity === rarity).length }))
+    .filter((r) => r.count > 0)
+}
+
+/** マイカードの見た目。背景・装飾・すがたは景品の code、称号は名前。設定していなければ null */
+export type CardLook = { background: string | null; decoration: string | null; pose: string | null; title: string | null }
+
+export const EMPTY_LOOK: CardLook = { background: null, decoration: null, pose: null, title: null }
+
+/** その景品を合わせた見た目（ためし見）。バッジは変わらない */
+export function tryOn(look: CardLook, item: { category: Category; code: string; name: string }): CardLook {
+  if (item.category === 'badge') return look
+  return { ...look, [item.category]: item.category === 'title' ? item.name : item.code }
+}
+
+/** 設定中の景品から、マイカードの見た目を作る */
+export function equippedLook(items: ReadonlyArray<ItemDef>, owned: ReadonlyArray<OwnedItem>): CardLook {
+  return owned.filter((o) => o.equipped).reduce<CardLook>((look, o) => {
+    const item = items.find((i) => i.id === o.itemId)
+    return item ? tryOn(look, item) : look
+  }, EMPTY_LOOK)
+}
+
+/** すがたの画像（public/nobit/card/、480px）。正面は全員がはじめから使える */
+export const POSE_CODES: ReadonlyArray<string> = [
+  'pose_wave', 'pose_smile', 'pose_surprised', 'pose_side', 'pose_back', 'pose_sleepy', 'pose_commute', 'pose_break', 'pose_laptop',
+  'pose_wink', 'pose_motivated', 'pose_jump', 'pose_study', 'pose_cheer', 'pose_coin', 'pose_star', 'pose_celebrate', 'pose_gift',
+]
+export function poseSrc(code: string | null): string {
+  return `/nobit/card/${code && POSE_CODES.includes(code) ? code.slice('pose_'.length) : 'front'}.webp`
 }
 
 export type GachaState = 'ready' | 'no_record' | 'drawn'
@@ -83,7 +117,7 @@ export function rewardGachaNote(rewardWeek: string | null, thisWeek: string): st
 }
 
 const SET_LABEL: Record<Category, string | null> = {
-  title: '称号に設定する', background: '背景に設定する', decoration: '装飾に設定する', badge: null,
+  pose: 'このすがたにする', title: '称号に設定する', background: '背景に設定する', decoration: '装飾に設定する', badge: null,
 }
 
 /** 結果の画面の「設定する」ボタンの文言。バッジは設定できない */

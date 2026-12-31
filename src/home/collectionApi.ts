@@ -21,7 +21,7 @@ export async function loadCollection(): Promise<CollectionData> {
   const [streakRes, coinRes, itemsRes, ownedRes, activityRes, drawRes, badgeRes, weekRes] = await Promise.all([
     supabase.from('streak_status').select('current_days, longest_days').maybeSingle(),
     supabase.from('coin_balances').select('balance').maybeSingle(),
-    supabase.from('items').select('id, name, category, rarity, sort_order').eq('active', true),
+    supabase.from('items').select('id, code, name, category, rarity, sort_order').eq('active', true),
     supabase.from('user_items').select('item_id, acquired_at, equipped'),
     supabase.from('daily_activity').select('completed_count').eq('activity_date', today).maybeSingle(),
     // ごほうびで引いた分は、その日の無料・追加に数えない
@@ -35,7 +35,7 @@ export async function loadCollection(): Promise<CollectionData> {
     streak: { current: streakRes.data?.current_days ?? 0, longest: streakRes.data?.longest_days ?? 0 },
     coins: coinRes.data?.balance ?? 0,
     items: (itemsRes.data ?? []).map((i) => ({
-      id: i.id as string, name: i.name as string, category: i.category as Category,
+      id: i.id as string, code: i.code as string, name: i.name as string, category: i.category as Category,
       rarity: i.rarity as Rarity, sortOrder: i.sort_order as number,
     })),
     owned: (ownedRes.data ?? []).map((o) => ({

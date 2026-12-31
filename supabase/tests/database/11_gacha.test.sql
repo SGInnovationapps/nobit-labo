@@ -1,6 +1,6 @@
 -- 無料ガチャ：条件・1 日 1 回・確率の境目・重複のコイン交換・設定・見える範囲
 begin;
-select plan(22);
+select plan(26);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000e1', 'e1@example.test'),
@@ -16,10 +16,10 @@ insert into public.club_members (club_id, user_id, member_role, status) values
   ('11111111-1111-1111-1111-1111111111e1', '00000000-0000-0000-0000-0000000000e2', 'student', 'approved'),
   ('11111111-1111-1111-1111-1111111111e1', '00000000-0000-0000-0000-0000000000e3', 'club_admin', 'approved');
 
-select is((select count(*)::int from public.items where active), 15, '景品は 15 個');
-select is((select count(*)::int from public.items where rarity = 'normal'), 7, 'ノーマル 7');
-select is((select count(*)::int from public.items where rarity = 'rare'), 5, 'レア 5');
-select is((select count(*)::int from public.items where rarity = 'super_rare'), 3, 'スーパーレア 3');
+select is((select count(*)::int from public.items where active), 69, '景品は 69 個');
+select is((select count(*)::int from public.items where rarity = 'normal'), 32, 'ノーマル 32');
+select is((select count(*)::int from public.items where rarity = 'rare'), 23, 'レア 23');
+select is((select count(*)::int from public.items where rarity = 'super_rare'), 14, 'スーパーレア 14');
 
 -- 記録がない日は引けない
 set local role authenticated;
@@ -56,6 +56,16 @@ select is((select public.equip_item(i.id) from public.items i where i.code = 'ti
 select is((select count(*)::int from public.user_items where equipped), 1, '設定中は 1 つ');
 select is((select public.equip_item(i.id) from public.items i where i.code = 'title_partner'), false, 'もう一度選ぶと外れる');
 select throws_ok($$select public.equip_item(id) from public.items where code = 'title_idea'$$, 'P0001', 'item_not_owned', '持っていない景品は設定できない');
+
+-- すがた：称号とは別に、1つを設定できる
+reset role;
+insert into public.user_items (club_id, student_id, item_id, category)
+  select '11111111-1111-1111-1111-1111111111e1', '00000000-0000-0000-0000-0000000000e1', id, category from public.items where code in ('pose_wave', 'pose_gift');
+set local role authenticated;
+select is((select public.equip_item(id) from public.items where code = 'title_partner'), true, '称号をもう一度設定');
+select is((select public.equip_item(id) from public.items where code = 'pose_wave'), true, 'すがたに設定できる');
+select is((select public.equip_item(id) from public.items where code = 'pose_gift'), true, '別のすがたに替えられる');
+select is((select string_agg(i.code, ',' order by i.code) from public.user_items ui join public.items i on i.id = ui.item_id where ui.equipped), 'pose_gift,title_partner', '設定中は種類ごとに 1 つ');
 
 -- 見える範囲
 do $$ begin perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000e2"}', true); end $$;

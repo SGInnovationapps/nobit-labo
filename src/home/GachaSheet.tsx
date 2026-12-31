@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Coin } from './Coin'
 import { GachaMachine } from './GachaMachine'
+import { ItemArt } from './ItemArt'
 import { Nobit } from './Nobit'
 import { gachaMood } from './nobitModel'
 import { acquiredLabel, capsuleColor, categoryLabel, EXTRA_GACHA_COST, GACHA_ODDS, RARITY_LABEL, setLabel } from './collectionModel'
@@ -12,6 +13,8 @@ type Props = {
   mode?: GachaMode
   /** null のあいだは、引く前の画面 */
   result: GachaResult | null
+  /** 結果の景品の code（絵を出すため）。わからなければ文字だけ */
+  itemCode?: string | null
   equipped: boolean
   busy: boolean
   error: string | null
@@ -46,7 +49,7 @@ function reducedMotion(): boolean {
  * 通信は押した瞬間に始め、演出は結果が届くまで続ける（結果を待たせない）。画面をタップすればとばせる。
  * 端末で「動きを減らす」が設定されていれば、演出なしで結果を出す
  */
-export function GachaSheet({ mode = 'free', result, equipped, busy, error, onDraw, extra, onDrawExtra, onEquip, onClose, startExtra = false }: Props) {
+export function GachaSheet({ mode = 'free', result, itemCode = null, equipped, busy, error, onDraw, extra, onDrawExtra, onEquip, onClose, startExtra = false }: Props) {
   const [phase, setPhase] = useState<Phase>(result ? 'done' : 'idle')
   const [minDone, setMinDone] = useState(false)
   const startResult = useRef<GachaResult | null>(null)
@@ -117,7 +120,7 @@ export function GachaSheet({ mode = 'free', result, equipped, busy, error, onDra
           <>
             <h2 id="gacha-title" className="sheet-title">{mode === 'reward' ? '週の目標のごほうび' : '今日の無料ガチャ'}</h2>
             <p className="muted gacha-sub">
-              {mode === 'reward' ? '目標を達成した週に1回。' : '1日1回。'}称号・背景・かざり・バッジが出るよ。
+              {mode === 'reward' ? '目標を達成した週に1回。' : '1日1回。'}すがた・背景・かざり・称号・バッジが出るよ。
             </p>
             <div className="gacha-stage">
               <GachaMachine />
@@ -154,7 +157,8 @@ export function GachaSheet({ mode = 'free', result, equipped, busy, error, onDra
               )}
               <p className="gacha-chip">{RARITY_LABEL[shown.rarity]}</p>
               <div className={`gacha-card r-${shown.rarity}`}>
-                <p className="gacha-rarity">{categoryLabel(shown.category)}</p>
+                <p className="gacha-rarity">{shown.category === 'pose' ? 'ノビットのすがた' : categoryLabel(shown.category)}</p>
+                {itemCode && <ItemArt category={shown.category} code={itemCode} />}
                 <h2 id="gacha-title" className="gacha-name">{shown.name}</h2>
                 {shown.duplicate ? (
                   <p className="gacha-dup-note">もう持っていたので、コインに交換したよ。</p>
@@ -165,7 +169,8 @@ export function GachaSheet({ mode = 'free', result, equipped, busy, error, onDra
                 {shown.duplicate && <span className="gacha-stamp">もう持っていた</span>}
               </div>
               <div className="gacha-after">
-                <Nobit mood={gachaMood(shown)} className="gacha-nobit-result" />
+                {/* すがたが出たときは、カードの中のノビットが主役 */}
+                {!(shown.category === 'pose' && itemCode) && <Nobit mood={gachaMood(shown)} className="gacha-nobit-result" />}
                 {shown.duplicate && (
                   <p className="gacha-coins" role="status"><Coin amount={shown.coinsGranted} plus look="text" /></p>
                 )}

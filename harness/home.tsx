@@ -40,6 +40,7 @@ const screens: Record<string, React.ReactNode> = {
   w_recording: <HomeView {...base} data={{ ...rec, week: wk({ study_dates: ['2026-10-07', '2026-10-08', '2026-10-09'] }),
     tasks: [TA('a', '英語', '英単語 Unit 3 の確認テスト', '2026-10-10', 10), T('b','数学','方程式の文章題 5問', '2026-10-09T08:05:00Z')] }} onGacha={() => undefined} />,
   w_noasg: <HomeView {...base} data={{ ...rec, tasks: [], week: wk({ study_dates: ['2026-10-07', '2026-10-08', '2026-10-09'], assignments: { total: 0, done: 0, achieved: false } }) }} />,
+  look: <HomeView {...base} data={{ ...none, streak: { current: 2, longest: 21 }, activity: act, week: wk(), look: { background: 'bg_spring_road', title: '着地ぴたり' } }} />,
   w_done: <HomeView {...base} onRewardGacha={() => undefined} data={{ ...allDone, week: wk({ study_dates: ['2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09'], goal_achieved: true, reward_available: true, reward_week: '2026-10-05', assignments: { total: 3, done: 3, achieved: true } }) }} />,
   w_asg_reward: <HomeView {...base} onRewardGacha={() => undefined} data={{ ...allDone, week: wk({ reward_available: true, reward_week: '2026-10-05', assignments: { total: 3, done: 3, achieved: true } }) }} />,
   s_first: <HomeView {...base} data={mk([T('a','英語','英単語 Unit 3 の確認テスト', null)], { streak: { current: 0, longest: 0 }, activity: [], studyDaysTotal: 0, tickets: null })} />,
