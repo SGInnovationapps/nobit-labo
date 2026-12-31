@@ -66,6 +66,14 @@ export function unitLevel(u: DrillUnit): 0 | 1 | 2 | 3 | 4 {
   return 1
 }
 
+/**
+ * 結果の画面で「もう10問」を出すか。まちがえた問題は、正解すると候補から外れるので、残りがなければ出さない
+ * （残りの数を読めなかったとき＝null は出す）
+ */
+export function canPlayAgain(mode: DrillMode, wrongLeft: number | null): boolean {
+  return mode !== 'wrong' || wrongLeft !== 0
+}
+
 /** 「3問目 / 10問」 */
 export function progressLabel(answered: number, total: number): string {
   return `${Math.min(answered + 1, total)}問目 / ${total}問`

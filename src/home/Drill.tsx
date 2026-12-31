@@ -6,7 +6,7 @@ import {
   abandonDrill, answerDrill, drillNext, loadDrillResult, loadDrillUnits, loadDrillWrongCount, startDrill,
 } from './drillApi'
 import type { DrillQuestion, DrillRecorded, DrillSummary, DrillVerdict } from './drillApi'
-import { DRILL_TOTAL, drillErrorMessage, initialGradeMax, isDrillSubject } from './drillModel'
+import { canPlayAgain, DRILL_TOTAL, drillErrorMessage, initialGradeMax, isDrillSubject } from './drillModel'
 import type { DrillMode, DrillSubject, DrillUnit } from './drillModel'
 
 type Props = {
@@ -21,9 +21,10 @@ type Props = {
 
 type Phase =
   | { at: 'entry' }
-  | { at: 'play'; sessionId: string; subject: string; mode: DrillMode; category: string | null
+  | { at: 'play'; sessionId: string; subject: string; mode: DrillMode; category: string | null; range: number
       total: number; answered: number; correctCount: number; question: DrillQuestion; verdict: DrillVerdict | null }
-  | { at: 'result'; summary: DrillSummary; recorded: DrillRecorded | null; mode: DrillMode; category: string | null }
+  | { at: 'result'; summary: DrillSummary; recorded: DrillRecorded | null; mode: DrillMode; category: string | null
+      range: number; again: boolean }
 
 /** ドリル（画面A〜E）。1問ずつ出して採点し、解き終えたら結果を出す */
 export function Drill({ grade, userTask, onRecorded, onClose }: Props) {
@@ -62,12 +63,13 @@ export function Drill({ grade, userTask, onRecorded, onClose }: Props) {
   }, [loadEntry, phase.at])
 
 
-  const begin = useCallback(async (mode: DrillMode, category: string | null) => {
+  // range は出題の範囲（学年）。「もう10問」は、さっきと同じ範囲で始める
+  const begin = useCallback(async (mode: DrillMode, category: string | null, range: number) => {
     setBusy(true)
     setError(null)
     try {
       const s = await startDrill({
-        subject, mode, category, gradeMax, total: DRILL_TOTAL, userTaskId: taskId,
+        subject, mode, category, gradeMax: range, total: DRILL_TOTAL, userTaskId: taskId,
       })
       if (!s.question) {
         setError('出せる問題がありませんでした。ほかの単元を選んでください。')
@@ -76,6 +78,8 @@ export function Drill({ grade, userTask, onRecorded, onClose }: Props) {
       }
       setPhase({
         at: 'play', sessionId: s.sessionId, subject: s.subject, mode: s.mode, category: s.category,
+        // タスクで決めた単元は、学年より上のこともある（DB も学年で絞らない）
+        range: taskId !== null && s.category !== null ? 3 : range,
         total: s.total, answered: 0, correctCount: 0, question: s.question, verdict: null,
       })
     } catch (e) {
@@ -85,15 +89,15 @@ export function Drill({ grade, userTask, onRecorded, onClose }: Props) {
     } finally {
       setBusy(false)
     }
-  }, [subject, gradeMax, taskId])
+  }, [subject, taskId])
 
   // タスクから開いたときは、選ばせずにそのまま始める（出題の指定は運営が決めている）
   useEffect(() => {
     if (taskId !== null && !autoStarted.current) {
       autoStarted.current = true
-      void begin('mixed', null)
+      void begin('mixed', null, gradeMax)
     }
-  }, [taskId, begin])
+  }, [taskId, begin, gradeMax])
 
   async function onAnswer(choice: string) {
     if (phase.at !== 'play') return
@@ -115,9 +119,15 @@ export function Drill({ grade, userTask, onRecorded, onClose }: Props) {
     }
   }
 
-  async function toResult(sessionId: string, mode: DrillMode, category: string | null, recorded: DrillRecorded | null) {
-    const summary = await loadDrillResult(sessionId)
-    setPhase({ at: 'result', summary, recorded, mode, category })
+  async function toResult(p: Extract<Phase, { at: 'play' }>, recorded: DrillRecorded | null) {
+    const [summary, wrongLeft] = await Promise.all([
+      loadDrillResult(p.sessionId),
+      p.mode === 'wrong' ? loadDrillWrongCount(subject, p.range).catch(() => null) : null,
+    ])
+    setPhase({
+      at: 'result', summary, recorded, mode: p.mode, category: p.category, range: p.range,
+      again: canPlayAgain(p.mode, wrongLeft),
+    })
   }
 
   async function onNext() {
@@ -126,12 +136,12 @@ export function Drill({ grade, userTask, onRecorded, onClose }: Props) {
     setError(null)
     try {
       if (phase.verdict.finished) {
-        await toResult(phase.sessionId, phase.mode, phase.category, phase.verdict.result)
+        await toResult(phase, phase.verdict.result)
         return
       }
       const q = await drillNext(phase.sessionId)
       if (!q) {
-        await toResult(phase.sessionId, phase.mode, phase.category, phase.verdict.result)
+        await toResult(phase, phase.verdict.result)
         return
       }
       setPhase({ ...phase, question: q, verdict: null })
@@ -153,7 +163,7 @@ export function Drill({ grade, userTask, onRecorded, onClose }: Props) {
         setPhase({ at: 'entry' })
         return
       }
-      await toResult(phase.sessionId, phase.mode, phase.category, null)
+      await toResult(phase, null)
     } catch (e) {
       console.error(e)
       setError(drillErrorMessage(e))
@@ -190,7 +200,7 @@ export function Drill({ grade, userTask, onRecorded, onClose }: Props) {
         recorded={phase.recorded}
         busy={busy}
         error={error}
-        onAgain={() => void begin(phase.mode, phase.category)}
+        onAgain={phase.again ? () => void begin(phase.mode, phase.category, phase.range) : null}
         onClose={onClose}
       />
     )
@@ -207,7 +217,7 @@ export function Drill({ grade, userTask, onRecorded, onClose }: Props) {
       error={error}
       onSubject={setSubject}
       onGrade={setGradeMax}
-      onStart={(mode, category) => void begin(mode, category)}
+      onStart={(mode, category) => void begin(mode, category, gradeMax)}
       onClose={onClose}
     />
   )

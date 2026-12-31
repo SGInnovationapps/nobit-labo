@@ -70,7 +70,8 @@ const deps: Deps = {
   },
 
   async listAdmins(clubId): Promise<Admin[]> {
-    const { data, error } = await db.from("club_members").select("user_id, member_role, users(display_name)")
+    // club_members から users へは user_id と reviewed_by の2つの外部キーがあるので、どちらかを必ず指定する（ないと PGRST201）
+    const { data, error } = await db.from("club_members").select("user_id, member_role, users!club_members_user_id_fkey(display_name)")
       .eq("club_id", clubId).in("member_role", ["club_admin", "teacher"]).eq("status", "approved").order("created_at");
     if (error) throw error;
     const out: Admin[] = [];
